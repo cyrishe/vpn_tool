@@ -17,7 +17,7 @@ button{font:inherit;padding:11px 18px;border:1px solid #b7c7be;background:white;
 <form id="login"><h1>登录账号</h1><label for="email">邮箱</label><input id="email" type="email" autocomplete="username" required><label for="password">密码</label><input id="password" type="password" autocomplete="current-password" required minlength="8"><div class="actions"><button class="primary" type="submit">登录</button></div></form>
 <section id="dashboard" hidden><div class="line"><span>当前账号</span><b id="account"></b></div><div class="status"><i class="dot" id="dot"></i><strong id="status">未连接</strong></div>
 <label for="region">地域</label><select id="region"></select><p id="empty" hidden>暂无已开通的地域</p>
-<div class="actions"><button class="primary" id="connect">连接</button><button id="disconnect" disabled>断开</button><button id="logout">退出账号</button></div>
+<div class="actions"><button class="primary" id="connect">连接</button><button id="disconnect" disabled>断开</button><button id="refresh">刷新状态</button><button id="logout">退出账号</button></div>
 <div class="line"><span>当前地域</span><b id="current">—</b></div><div class="line"><span>出口 IP</span><b>未启用真实隧道</b></div><div class="line"><span>设备</span><b>浏览器预览设备</b></div></section>
 <p id="busy" role="status"></p><div id="error" role="alert"></div><p class="note">模拟连接，不改变本机 IP 或定位。</p>
 </main>
@@ -40,7 +40,7 @@ function render() {
   $('current').textContent = regions.find(r => r.code === active)?.name || '—';
   $('connect').textContent = active ? '切换地域' : '连接';
   $('disconnect').disabled = !active;
-  $('connect').disabled = !$('region').value;
+  $('connect').disabled = !$('region').value || $('region').value === active;
 }
 async function run(message, action) {
   $('error').textContent = ''; $('busy').textContent = message;
@@ -48,17 +48,35 @@ async function run(message, action) {
   try { await action(); } catch(error) { $('error').textContent = error.message; }
   finally { document.querySelectorAll('button,input,select').forEach(el => el.disabled = false); $('busy').textContent = ''; render(); }
 }
+function renderRegions(preferred) {
+  $('region').replaceChildren(...regions.map(region => {
+    const available = region.availability === 'available';
+    const option = new Option(region.name + (available ? '' : ' · 暂不可用'), region.code);
+    option.disabled = !available;
+    return option;
+  }));
+  const available = regions.find(r => r.availability === 'available');
+  $('region').value = regions.some(r => r.code === preferred && r.availability === 'available')
+    ? preferred : available?.code || '';
+  $('empty').hidden = regions.length > 0;
+}
+$('refresh').onclick = () => run('正在同步地域和设备…', async () => {
+  const [authorized, devices] = await Promise.all([request('/v1/regions'), request('/v1/devices')]);
+  regions = authorized;
+  active = devices.find(d => d.id === device.id)?.active_region_code ?? null;
+  renderRegions(active ?? $('region').value);
+});
 $('login').onsubmit = event => {
   event.preventDefault();
   run('正在登录…', async () => {
     const response = await request('/v1/auth/login', {email:$('email').value, password:$('password').value});
     token = response.access_token;
     regions = await request('/v1/regions');
-    device = await request('/v1/devices', {client_device_id:deviceId, name:'Browser preview', platform:'macos', tunnel_public_key:`mock-browser-${deviceId}`});
-    $('region').replaceChildren(...regions.map(region => {const option = new Option(region.name + (region.availability === 'available' ? '' : ' · 暂不可用'), region.code); option.disabled = region.availability !== 'available'; return option;}));
-    const available = regions.find(r => r.availability === 'available');
-    $('region').value = available?.code || '';
-    $('empty').hidden = regions.length > 0;
+    const registered = (await request('/v1/devices')).find(d => d.client_device_id === deviceId);
+    device = await request('/v1/devices', {client_device_id:deviceId, name:'Browser preview', platform:'macos',
+      tunnel_public_key:registered?.tunnel_public_key ?? `mock-browser-${response.user.id}-${deviceId}`});
+    active = device.active_region_code;
+    renderRegions(active);
     $('account').textContent = response.user.email;
     $('password').value = ''; $('login').hidden = true; $('dashboard').hidden = false;
   });

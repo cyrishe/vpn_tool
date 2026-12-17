@@ -19,8 +19,18 @@ from .time_utils import utcnow
 
 
 def seed_development_data(session: Session, settings: Settings) -> None:
-    existing = session.scalar(select(User).where(User.email == settings.demo_email))
+    existing = session.scalar(select(User).where(User.email == settings.demo_email.strip().lower()))
     if existing is not None:
+        # Only the original development fixture should stay usable across restarts.
+        # Never extend a manually granted plan or a cancelled subscription.
+        if settings.environment == "development" and existing.status == "active":
+            demo = session.scalar(select(Subscription).join(Plan).where(
+                Subscription.user_id == existing.id, Plan.code == "all-regions-dev",
+                Subscription.status == "active", Plan.is_active.is_(True),
+            ))
+            if demo and demo.ends_at <= utcnow():
+                demo.ends_at = utcnow() + timedelta(days=30)
+                session.commit()
         return
 
     user = User(

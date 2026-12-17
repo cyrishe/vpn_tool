@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from .config import Settings
 from .database import Database, begin_write
-from .gateways import change_gateway_status
+from .gateways import change_gateway_status, gateway_identity_in_use
 from .models import (GatewayCredential, GatewayNode, LogicalRegion, Plan, PlanRegion,
                      Subscription, User)
 from .security import hash_access_token, hash_password, issue_access_token, valid_public_key
@@ -64,11 +64,14 @@ def main():
                 parser.error("Region already exists.")
             session.add(LogicalRegion(code=args.code, name=args.name, province_code=args.province))
         elif args.command == "gateway":
+            begin_write(session)
             region = session.scalar(select(LogicalRegion).where(LogicalRegion.code == args.region))
             if region is None or not valid_public_key(args.public_key) or args.capacity < 1:
                 parser.error("Valid region, public key and capacity required.")
             if not args.endpoint or ":" not in args.endpoint:
                 parser.error("Endpoint must contain host:port.")
+            if gateway_identity_in_use(session, args.endpoint, args.public_key):
+                parser.error("Gateway endpoint or public key is already enrolled.")
             node = GatewayNode(name=args.name, region_id=region.id, provider="wireguard",
                 cloud_region=args.region, endpoint=args.endpoint,
                 server_public_key=args.public_key, status="provisioning", capacity=args.capacity)

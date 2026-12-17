@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from datetime import timedelta
 from sqlalchemy import select, update, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -11,15 +10,13 @@ from .models import (
     GatewayNode,
     LogicalRegion,
     PeerAssignment,
-    PlanRegion,
-    Subscription,
     SwitchOperation,
     User,
     DeviceAddress,
 )
 from .schemas import SwitchOperationOut, TunnelProfileOut
 from .time_utils import utcnow
-from .gateways import sweep, entitled
+from .gateways import accepting_gateways, sweep, entitled, release
 from .security import valid_public_key
 
 
@@ -86,7 +83,7 @@ def prepare_switch(
     target_region_code: str,
     idempotency_key: str,
 ) -> SwitchOperationOut:
-    sweep(session)
+    sweep(session, device_id=device_id, user_id=user.id)
     existing = session.scalar(
         select(SwitchOperation).where(
             SwitchOperation.user_id == user.id,
@@ -101,6 +98,7 @@ def prepare_switch(
                 "idempotency_conflict",
                 "This idempotency key was used for another device.",
             )
+        session.commit()
         return _serialize_operation(session, existing)
 
     device = session.scalar(select(Device).where(Device.id == device_id).with_for_update())
@@ -118,30 +116,24 @@ def prepare_switch(
         raise APIError(
             403, "subscription_required", "An active subscription is required."
         )
-    allowed = session.get(PlanRegion, (subscription.plan_id, region.id))
-    if allowed is None:
-        raise APIError(
-            403,
-            "region_not_in_plan",
-            "The active subscription does not include this region.",
-        )
 
     if session.scalar(select(SwitchOperation.id).where(
         SwitchOperation.device_id == device.id, SwitchOperation.status == "prepared"
     )):
         raise APIError(409, "switch_in_progress", "Finish the current switch first.")
 
-    gateway = session.scalar(
-        select(GatewayNode)
-        .where(
-            GatewayNode.region_id == region.id,
-            GatewayNode.status == "ready",
-            GatewayNode.current_peers < GatewayNode.capacity,
-            ((GatewayNode.provider == "mock") | (GatewayNode.last_heartbeat_at > utcnow() - timedelta(seconds=30))),
-        )
-        .order_by(GatewayNode.current_peers, GatewayNode.name)
-    )
+    previous = session.get(PeerAssignment, device.active_assignment_id) if device.active_assignment_id else None
+    candidates = select(GatewayNode).where(GatewayNode.region_id == region.id, *accepting_gateways())
+    if previous:
+        # Two assignments on one interface would have the same key and tunnel address.
+        candidates = candidates.where(GatewayNode.id != previous.gateway_id)
+    gateway = session.scalar(candidates.order_by(GatewayNode.current_peers, GatewayNode.name).limit(1))
     if gateway is None:
+        if previous and session.scalar(select(GatewayNode.id).where(
+            GatewayNode.id == previous.gateway_id, GatewayNode.region_id == region.id,
+            *accepting_gateways(),
+        )):
+            raise APIError(409, "device_already_connected", "该设备已连接此节点，请先断开再重连。")
         raise APIError(
             503, "region_capacity_unavailable", "No healthy gateway is available."
         )
@@ -196,13 +188,14 @@ def prepare_switch(
 def confirm_switch(
     session: Session, user: User, operation_id: str, success: bool
 ) -> SwitchOperationOut:
-    sweep(session)
     operation = session.get(SwitchOperation, operation_id)
     if operation is None or operation.user_id != user.id:
         raise APIError(
             404, "switch_operation_not_found", "The switch operation was not found."
         )
+    sweep(session, device_id=operation.device_id)
     if operation.status != "prepared":
+        session.commit()
         return _serialize_operation(session, operation)
 
     device = session.get(Device, operation.device_id)
@@ -211,7 +204,6 @@ def confirm_switch(
         raise APIError(
             409, "switch_state_invalid", "The switch operation is incomplete."
         )
-    candidate_gateway = session.get(GatewayNode, candidate.gateway_id)
 
     now = utcnow()
     if success and candidate.state != "ready":
@@ -223,13 +215,7 @@ def confirm_switch(
             else None
         )
         if previous is not None and previous.state == "active":
-            previous.state = "released"
-            previous.released_at = now
-            previous_gateway = session.get(GatewayNode, previous.gateway_id)
-            if previous_gateway is not None:
-                previous_gateway.current_peers = max(
-                    0, previous_gateway.current_peers - 1
-                )
+            release(session, previous)
 
         candidate.state = "active"
         candidate.activated_at = now
@@ -238,13 +224,7 @@ def confirm_switch(
         device.last_seen_at = now
         operation.status = "committed"
     else:
-        candidate.state = "released"
-        candidate.released_at = now
-        if candidate_gateway is not None:
-            candidate_gateway.current_peers = max(
-                0, candidate_gateway.current_peers - 1
-            )
-        operation.status = "rolled_back"
+        release(session, candidate)
 
     operation.completed_at = now
     session.commit()

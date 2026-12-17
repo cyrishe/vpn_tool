@@ -50,7 +50,7 @@ class DeviceOut(BaseModel):
 
 
 class SwitchPrepareRequest(BaseModel):
-    target_region_code: str = Field(min_length=2, max_length=64)
+    target_region_code: str = Field(min_length=1, max_length=64)
 
 
 class TunnelProfileOut(BaseModel):

@@ -18,6 +18,8 @@
     <p id="notice" role="status" hidden></p>
     <section id="login-panel" class="card login">
       <h2>管理员登录</h2>
+      <p class="hint">请使用中心单独生成的管理员访问密钥。个人账号密码和 Mac 开机密码均无法登录。</p>
+      <p id="local-login" class="hint" hidden>本地预览可在项目目录运行 <code>pbcopy &lt; .runtime/admin-preview/token</code>，再粘贴到下方。</p>
       <form id="login">
         <label>访问密钥<input type="password" name="token" autocomplete="off" required></label>
         <button type="submit">进入后台</button>
@@ -27,10 +29,16 @@
       <nav aria-label="后台模块">
         <button type="button" data-panel="nodes" aria-current="page">节点</button>
         <button type="button" data-panel="regions">地域</button>
-        <button type="button" data-panel="accounts">账号开通</button>
+        <button type="button" data-panel="accounts">账号与设备</button>
       </nav>
       <section id="nodes" class="panel">
-        <div class="section-heading"><h2>地域节点</h2><button id="refresh-nodes" class="subtle">刷新状态</button></div>
+        <div class="section-heading">
+          <h2>地域节点</h2>
+          <div class="form-action">
+            <label class="checkbox"><input id="live-nodes" type="checkbox" checked>每 15 秒刷新</label>
+            <button id="refresh-nodes" class="subtle">刷新状态</button>
+          </div>
+        </div>
         <section class="card">
           <h3>自动接入 Ubuntu 节点</h3>
           <p id="bootstrap-disabled" class="hint" hidden>中心尚未启用 SSH 自动接入。可使用下方的手动流程。</p>
@@ -96,6 +104,7 @@
           <form id="filter-nodes" class="filter">
             <label>筛选地域<input name="region" list="region-codes" placeholder="全部地域" maxlength="63"></label>
             <button type="submit" class="subtle">筛选</button>
+            <span id="node-summary" class="hint"></span>
           </form>
           <div class="table-scroll">
             <table>
@@ -129,19 +138,36 @@
         </div>
       </section>
       <section id="accounts" class="panel" hidden>
-        <div class="section-heading"><h2>账号开通</h2></div>
+        <div class="section-heading"><h2>账号与设备</h2></div>
         <div class="card">
           <form id="grant" class="fields">
             <label>账号邮箱<input name="email" type="email" required maxlength="254"></label>
             <div class="form-action"><button id="lookup-account" type="button" class="subtle">查询账号</button></div>
             <p id="account-summary" class="hint wide" hidden></p>
-            <label>地域代码<input name="regions" placeholder="shanghai, beijing" required></label>
+            <div class="wide renewal" id="renewal" hidden>
+              <label>续期天数<input id="renew-days" form="renew-form" type="number" value="30" min="1" max="366" required></label>
+              <button type="submit" form="renew-form" id="renew-account">按原到期日续期</button>
+              <span class="hint">保留当前地域和剩余天数</span>
+            </div>
+            <h3 class="wide">开通或替换授权</h3>
+            <label>地域代码<input name="regions" placeholder="shanghai, beijing" list="region-codes" required></label>
             <label>从今天起有效天数<input name="days" type="number" value="30" min="1" max="366" required></label>
             <label>初始密码（仅新账号）<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128"></label>
-            <div class="form-action"><button type="submit">保存授权</button></div>
+            <div class="form-action"><button type="submit" class="subtle">保存授权</button></div>
             <p class="hint wide">保存后，所填地域及有效期会替换该账号当前的开通设置。</p>
           </form>
         </div>
+        <form id="renew-form"></form>
+        <section id="account-devices" class="card" hidden>
+          <h3 id="device-summary"></h3>
+          <p class="hint">分配记录来自中心。实际公网出口请在客户端核验。释放会取消该设备的连接和进行中的切换，设备仍可重新连接。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>设备</th><th>最近登记或连接</th><th>地域与节点</th><th>操作</th></tr></thead>
+              <tbody id="device-rows"></tbody>
+            </table>
+          </div>
+        </section>
       </section>
       <datalist id="region-codes"></datalist>
     </div>

@@ -1,7 +1,7 @@
 import base64
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from control_plane.models import GatewayCredential, GatewayNode, LogicalRegion, Subscription
 from control_plane.gateways import change_gateway_status
@@ -160,3 +160,100 @@ def test_wireguard_updates_are_incremental_and_validate_before_execution():
     with pytest.raises(ValueError):
         wg.reconcile([{"public_key": "bad-key", "address": "0.0.0.0/0"}])
     assert len(calls) == before
+
+
+def test_same_device_never_sends_duplicate_snapshot_and_can_move_to_spare(client, auth_headers):
+    enroll(client)
+    sync(client)
+    set_node(client, 0, "online")
+    device = register(client, auth_headers)
+    op = prepare(client, auth_headers, device).json()
+    peer = sync(client).json()["peers"][0]
+    sync(client, applied=[peer["assignment_id"]])
+    client.post(f"/v1/switches/{op['operation_id']}/confirm",
+                headers=auth_headers, json={"success": True})
+    repeated = prepare(client, auth_headers, device, "reconnect")
+    assert len(sync(client).json()["peers"]) == 1
+    assert repeated.status_code == 409
+    assert repeated.json()["error"]["code"] == "device_already_connected"
+    sync(client, 1)
+    set_node(client, 1, "online")
+    second = register(client, auth_headers, "two")
+    assert prepare(client, auth_headers, second, "second").status_code == 200
+    moved = prepare(client, auth_headers, device, "move").json()
+    assert len(sync(client).json()["peers"]) == 1
+    assert len(sync(client, 1).json()["peers"]) == 2
+    client.post(f"/v1/switches/{moved['operation_id']}/confirm",
+                headers=auth_headers, json={"success": False})
+    assert sync(client).json()["peers"] == [peer]
+    assert len(sync(client, 1).json()["peers"]) == 1
+
+
+def test_stale_gateway_cannot_commit_or_resurrect_pending_switch(client, auth_headers):
+    enroll(client)
+    sync(client)
+    set_node(client, 0, "online")
+    device = register(client, auth_headers)
+    op = prepare(client, auth_headers, device).json()
+    peer = sync(client).json()["peers"][0]
+    sync(client, applied=[peer["assignment_id"]])
+    with client.app.state.database.session_factory() as session:
+        node = session.scalar(select(GatewayNode).where(GatewayNode.name == "sh-0"))
+        node.last_heartbeat_at = utcnow() - timedelta(seconds=31)
+        session.commit()
+    response = client.post(f"/v1/switches/{op['operation_id']}/confirm",
+                           headers=auth_headers, json={"success": True})
+    assert response.json()["status"] == "rolled_back"
+    assert sync(client, applied=[peer["assignment_id"]]).json()["peers"] == []
+    assert prepare(client, auth_headers, device, "again").status_code == 200
+
+
+def test_no_wireguard_writes_when_snapshot_is_unchanged():
+    import subprocess
+    calls = []
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, f"{CLIENT_KEY}\t10.77.1.2/32\n", "")
+    wg = WireGuard("wg-regional", run)
+    wg.reconcile([{"public_key": CLIENT_KEY, "address": "10.77.1.2/32"}])
+    assert calls == [["wg", "show", "wg-regional", "allowed-ips"]]
+    wg.reconcile([{"public_key": CLIENT_KEY, "address": "10.77.1.3/32"}])
+    assert calls[-1] == ["wg", "set", "wg-regional", "peer", CLIENT_KEY, "allowed-ips", "10.77.1.3/32"]
+
+
+def test_gateway_sync_query_count_does_not_grow_with_peer_count(client):
+    from control_plane.models import Device, PeerAssignment, User
+    enroll(client)
+    sync(client)
+    set_node(client, 0, "online")
+    db = client.app.state.database
+    with db.session_factory() as session:
+        user_id = session.scalar(select(User.id))
+        nodes = session.scalars(select(GatewayNode).where(GatewayNode.provider == "wireguard")
+                                .order_by(GatewayNode.name)).all()
+        for i in range(20):
+            device = Device(user_id=user_id, client_device_id=f"client-{i}", name="Mac", platform="macos",
+                            tunnel_public_key=base64.b64encode(bytes([i + 2]) * 32).decode())
+            session.add(device)
+            session.flush()
+            assignment = PeerAssignment(device_id=device.id, gateway_id=nodes[i // 10].id,
+                                        config_version=1, state="active", client_address=f"10.77.0.{i+2}/32")
+            session.add(assignment)
+            session.flush()
+            device.active_assignment_id = assignment.id
+        for node in nodes:
+            node.current_peers = 10
+        session.commit()
+    queries = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            queries.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", record)
+    try:
+        peers = sync(client).json()["peers"]
+    finally:
+        event.remove(db.engine, "before_cursor_execute", record)
+    assert {p["address"] for p in peers} == {f"10.77.0.{i+2}/32" for i in range(10)}
+    assert len(queries) <= 6

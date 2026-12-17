@@ -14,7 +14,7 @@ body { margin: 0; font-size: 14px; line-height: 1.55; }
 [hidden] { display: none !important; }
 .shell { width: min(1140px, calc(100% - 40px)); margin-inline: auto; }
 .masthead { background: #142339; color: white; }
-.heading, .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.heading, .section-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
 .heading { min-height: 100px; }
 .brand { color: #b6c6e1; font-size: 13px; font-weight: 600; }
 h1, h2, h3 { margin: 0; line-height: 1.35; }
@@ -29,6 +29,7 @@ nav button[aria-current] { color: var(--blue); border-bottom-color: var(--blue);
 .card { background: white; border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 14px; }
 .login { max-width: 420px; margin: 28px auto; }
 .login form { display: grid; gap: 14px; margin-top: 16px; }
+.login code { overflow-wrap: anywhere; }
 summary { font-weight: 650; cursor: pointer; }
 details .fields { margin-top: 16px; }
 .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 14px; }
@@ -37,6 +38,13 @@ details .fields { margin-top: 16px; }
 label { display: grid; gap: 4px; font-weight: 550; }
 label.checkbox { display: flex; align-items: center; min-height: 38px; }
 .hint { color: var(--muted); margin: 8px 0 0; }
+.fields > * { min-width: 0; overflow-wrap: anywhere; }
+.renewal { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; background: #f2f6fc; padding: 14px; border-radius: 8px; }
+.renewal input { max-width: 100px; }
+.renewal .hint, #node-summary { margin: 0; align-self: center; }
+#node-summary { margin-left: auto; font-size: 13px; }
+#device-rows td:first-child { white-space: normal; max-width: 240px; min-width: 120px; overflow-wrap: anywhere; }
+#account-devices .table-scroll { margin-top: 12px; }
 input { width: 100%; font: inherit; border: 1px solid #bcc7d7; border-radius: 6px; padding: 7px 9px; background: white; color: var(--ink); }
 input[type="checkbox"] { width: auto; }
 button { border: 1px solid transparent; border-radius: 6px; background: var(--blue); color: white; font: inherit; font-weight: 600; padding: 7px 12px; cursor: pointer; }
@@ -66,5 +74,14 @@ td button + button { margin-left: 6px; }
 .command pre { background: #eef2f7; border: 1px solid var(--line); border-radius: 6px; margin: 0; padding: 8px 10px; overflow-x: auto; }
 @media (max-width: 720px) {
   .shell { width: calc(100% - 24px); }
-  .fields { grid-template-columns: 1fr; }
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  nav button { padding-inline: 10px; }
+  #node-summary { width: 100%; }
+  #account-devices table, #device-rows, #device-rows tr { display: block; }
+  #account-devices thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  #device-rows tr { border-top: 1px solid var(--line); padding-block: 8px; }
+  #device-rows td, #device-rows td:first-child {
+    display: block; border: 0; padding: 4px 0; max-width: none; white-space: normal; overflow-wrap: anywhere;
+  }
+  #device-rows td:nth-child(2)::before { content: "最近登记或连接 "; color: var(--muted); }
 }

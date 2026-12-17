@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -23,8 +23,9 @@ from .database import begin_write
 from .gateway_bootstrap import GatewayBootstrap
 from .errors import APIError
 from .gateway_bundle import BUNDLE_NAME, build_gateway_bundle
-from .gateways import LEASE_SECONDS, change_gateway_status, sweep
-from .models import GatewayCredential, GatewayNode, LogicalRegion, Plan, PlanRegion, Subscription, User
+from .gateways import LEASE_SECONDS, change_gateway_status, gateway_identity_in_use, release_device, sweep
+from .models import (Device, GatewayCredential, GatewayNode, LogicalRegion, PeerAssignment,
+                     Plan, PlanRegion, Subscription, User)
 from .query_service import active_subscription_query
 from .security import hash_access_token, hash_password, issue_access_token, valid_public_key
 from .time_utils import utcnow
@@ -94,6 +95,7 @@ class GatewayOut(BaseModel):
     region: str
     endpoint: str
     status: str
+    simulated: bool
     heartbeat_age_seconds: int | None
     accepting_connections: bool
     current_peers: int
@@ -139,11 +141,37 @@ class AccountLookup(BaseModel):
     email: Email
 
 
+class Renewal(AccountLookup):
+    expires_at: AwareDatetime
+    days: int = Field(ge=1, le=366)
+
+
+class DeviceRelease(AccountLookup):
+    assignment_ids: list[uuid.UUID] = Field(min_length=1, max_length=2)
+
+
+class AllocationOut(BaseModel):
+    id: str
+    state: str
+    region: str
+    gateway: str
+
+
+class AccountDeviceOut(BaseModel):
+    id: str
+    name: str
+    platform: str
+    last_seen_at: datetime
+    allocations: list[AllocationOut]
+
+
 class AccountOut(BaseModel):
     email: str
     status: str
     regions: list[str]
     expires_at: datetime | None
+    max_devices: int | None
+    devices: list[AccountDeviceOut]
 
 
 def region_out(region: LogicalRegion) -> RegionOut:
@@ -154,7 +182,8 @@ def region_out(region: LogicalRegion) -> RegionOut:
 def gateway_out(node: GatewayNode, region: LogicalRegion, now: datetime) -> GatewayOut:
     age = (now - node.last_heartbeat_at).total_seconds()
     return GatewayOut(id=node.id, name=node.name, region=region.code, endpoint=node.endpoint,
-                      status=node.status, heartbeat_age_seconds=None if node.status == "provisioning" else max(0, int(age)),
+                      status=node.status, simulated=node.provider == "mock",
+                      heartbeat_age_seconds=None if node.status == "provisioning" else max(0, int(age)),
                       accepting_connections=region.is_enabled and node.status == "ready"
                       and node.current_peers < node.capacity and (node.provider == "mock" or age < LEASE_SECONDS),
                       current_peers=node.current_peers, capacity=node.capacity)
@@ -164,7 +193,23 @@ def account_out(session: Session, account: User) -> AccountOut:
     subscription = session.scalar(active_subscription_query(account.id).order_by(Subscription.ends_at.desc()))
     regions = list(session.scalars(select(LogicalRegion.code).join(PlanRegion).where(
         PlanRegion.plan_id == subscription.plan_id).order_by(LogicalRegion.code))) if subscription else []
-    return AccountOut(email=account.email, status=account.status, regions=regions,
+    devices = {device.id: AccountDeviceOut(
+        id=device.id, name=device.name, platform=device.platform,
+        last_seen_at=device.last_seen_at.replace(tzinfo=UTC), allocations=[]
+    ) for device in session.scalars(select(Device).where(Device.user_id == account.id)
+                                    .order_by(Device.last_seen_at.desc(), Device.id))}
+    for assignment, region, gateway in session.execute(
+        select(PeerAssignment, LogicalRegion.name, GatewayNode.name)
+        .join(Device, Device.id == PeerAssignment.device_id)
+        .join(GatewayNode, GatewayNode.id == PeerAssignment.gateway_id)
+        .join(LogicalRegion, LogicalRegion.id == GatewayNode.region_id)
+        .where(Device.user_id == account.id, PeerAssignment.state != "released")
+        .order_by(PeerAssignment.config_version)
+    ):
+        devices[assignment.device_id].allocations.append(AllocationOut(
+            id=assignment.id, state=assignment.state, region=region, gateway=gateway))
+    return AccountOut(email=account.email, status=account.status, regions=regions, devices=list(devices.values()),
+                      max_devices=session.get(Plan, subscription.plan_id).max_devices if subscription else None,
                       expires_at=subscription.ends_at.replace(tzinfo=UTC) if subscription else None)
 
 
@@ -179,6 +224,8 @@ def commit_admin(session: Session, action: str, target: str) -> None:
 
 def add_gateway(session: Session, payload: GatewayCreate, region: LogicalRegion,
                 gateway_id: str, gateway_token: str) -> GatewayNode:
+    if gateway_identity_in_use(session, payload.endpoint, payload.public_key):
+        raise APIError(409, "gateway_identity_in_use", "公网地址或公钥已有登记，请先核对原节点。")
     node = GatewayNode(id=gateway_id, name=payload.name, region_id=region.id, provider="wireguard",
                        cloud_region=region.code, endpoint=payload.endpoint, server_public_key=payload.public_key,
                        status="provisioning", capacity=payload.capacity)
@@ -367,6 +414,34 @@ def build_admin_router(token: str, gateway_ca_certificate: Path | None = None,
             raise APIError(404, "admin_account_not_found", "未找到此账号，可以设置初始密码后开通。")
         return account_out(session, account)
 
+    @api.post("/accounts/renew")
+    def renew(payload: Renewal, session: DBSession) -> AccountOut:
+        begin_write(session)
+        account = session.scalar(select(User).where(User.email == payload.email))
+        if account is None or account.status != "active":
+            raise APIError(409, "admin_account_unavailable", "账号不存在或已停用。")
+        subscription = session.scalar(active_subscription_query(account.id).order_by(Subscription.ends_at.desc()))
+        if not subscription or subscription.ends_at != payload.expires_at.astimezone(UTC).replace(tzinfo=None):
+            raise APIError(409, "admin_subscription_changed", "授权已到期或有变化，请重新查询账号。")
+        subscription.ends_at += timedelta(days=payload.days)
+        commit_admin(session, "account.renew", account.id)
+        return account_out(session, account)
+
+    @api.post("/accounts/devices/{device_id}/disconnect")
+    def disconnect_account_device(device_id: uuid.UUID, payload: DeviceRelease, session: DBSession) -> AccountOut:
+        begin_write(session)
+        account = session.scalar(select(User).where(User.email == payload.email))
+        device = session.get(Device, str(device_id))
+        if not account or not device or device.user_id != account.id:
+            raise APIError(404, "admin_device_not_found", "该账号下没有此设备。")
+        current = set(session.scalars(select(PeerAssignment.id).where(
+            PeerAssignment.device_id == device.id, PeerAssignment.state != "released")))
+        if current and current != {str(identity) for identity in payload.assignment_ids}:
+            raise APIError(409, "admin_device_changed", "设备已切换连接，请重新查询后再操作。")
+        release_device(session, device)
+        commit_admin(session, "device.disconnect", device.id)
+        return account_out(session, account)
+
     @api.put("/accounts/grant")
     def grant(payload: ManualGrant, session: DBSession) -> AccountOut:
         password_hash = hash_password(payload.password) if payload.password else None
@@ -398,7 +473,7 @@ def build_admin_router(token: str, gateway_ca_certificate: Path | None = None,
         session.add(Subscription(user_id=account.id, plan_id=plan.id, status="active",
                                  starts_at=now, ends_at=now + timedelta(days=payload.days)))
         session.flush()
-        sweep(session)
+        sweep(session, user_id=account.id)
         commit_admin(session, "account.grant", account.id)
         return account_out(session, account)
 

@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from .auth import DBSession, bearer_scheme
 from .database import begin_write
@@ -51,18 +51,65 @@ def release(session, assignment):
         operation.completed_at = utcnow()
 
 
-def sweep(session):
-    now = utcnow()
+def release_device(session, device):
     for assignment in session.scalars(select(PeerAssignment).where(
-        PeerAssignment.state != "released"
+        PeerAssignment.device_id == device.id, PeerAssignment.state != "released"
     )).all():
-        gateway = session.get(GatewayNode, assignment.gateway_id)
-        device = session.get(Device, assignment.device_id)
-        pending_expired = (assignment.state in ("pending", "ready") and
-                           assignment.created_at < now - timedelta(seconds=PENDING_SECONDS))
-        if gateway.status == "terminated" or pending_expired or not entitled(session, device, gateway.region_id):
-            release(session, assignment)
+        release(session, assignment)
+    device.active_assignment_id = None
+
+
+def gateway_identity_in_use(session, endpoint, public_key):
+    return session.scalar(select(GatewayNode.id).where(
+        GatewayNode.status != "terminated",
+        (GatewayNode.endpoint == endpoint) | (GatewayNode.server_public_key == public_key),
+    )) is not None
+
+
+def accepting_gateways():
+    return (
+        GatewayNode.status == "ready",
+        GatewayNode.current_peers < GatewayNode.capacity,
+        (GatewayNode.provider == "mock") |
+        (GatewayNode.last_heartbeat_at > utcnow() - timedelta(seconds=LEASE_SECONDS)),
+    )
+
+
+def sweep(session, *, gateway_id=None, device_id=None, user_id=None):
+    """Check only the affected scope while holding the SQLite writer lock."""
+    now = utcnow()
     session.flush()
+    expiry = (select(func.max(Subscription.ends_at)).join(Plan).join(PlanRegion)
+              .where(Subscription.user_id == Device.user_id, Subscription.status == "active",
+                     Subscription.starts_at <= now, Subscription.ends_at > now,
+                     Plan.is_active.is_(True), PlanRegion.region_id == GatewayNode.region_id)
+              .correlate(Device, GatewayNode).scalar_subquery())
+    query = (select(PeerAssignment, GatewayNode, Device, LogicalRegion.is_enabled, User.status, expiry)
+             .join(GatewayNode, PeerAssignment.gateway_id == GatewayNode.id)
+             .join(Device, PeerAssignment.device_id == Device.id)
+             .join(User, Device.user_id == User.id)
+             .join(LogicalRegion, GatewayNode.region_id == LogicalRegion.id)
+             .where(PeerAssignment.state != "released"))
+    if gateway_id is not None:
+        query = query.where(GatewayNode.id == gateway_id)
+    if device_id is not None:
+        query = query.where(Device.id == device_id)
+    if user_id is not None:
+        query = query.where(User.id == user_id)
+    live = []
+    for assignment, gateway, device, enabled, status, ends_at in session.execute(query).all():
+        pending = assignment.state in ("pending", "ready")
+        stale = (gateway.provider != "mock" and
+                 gateway.last_heartbeat_at <= now - timedelta(seconds=LEASE_SECONDS))
+        if pending and ends_at:
+            ends_at = min(ends_at, assignment.created_at + timedelta(seconds=PENDING_SECONDS))
+        if (gateway.status == "terminated" or not enabled or status != "active"
+                or not ends_at or ends_at <= now or (pending and stale)):
+            release(session, assignment)
+        else:
+            live.append((assignment, device, ends_at))
+    session.flush()
+    return live
 
 
 def change_gateway_status(session, gateway, action):
@@ -70,7 +117,7 @@ def change_gateway_status(session, gateway, action):
         raise ValueError("Retired nodes must be enrolled again with a new identity.")
     if action == "online":
         if gateway.status not in ("verifying", "draining", "ready") or (
-            gateway.last_heartbeat_at <= utcnow() - timedelta(seconds=LEASE_SECONDS)
+            gateway.provider != "mock" and gateway.last_heartbeat_at <= utcnow() - timedelta(seconds=LEASE_SECONDS)
         ):
             raise ValueError("Wait for a fresh heartbeat and verify the gateway first.")
         gateway.status = "ready"
@@ -80,7 +127,7 @@ def change_gateway_status(session, gateway, action):
         gateway.status = "draining"
     elif action == "retire":
         gateway.status = "terminated"
-        sweep(session)
+        sweep(session, gateway_id=gateway.id)
     else:
         raise ValueError("Unknown gateway action.")
 
@@ -121,24 +168,24 @@ def sync(payload: SyncIn, session: DBSession, credentials=Depends(bearer_scheme)
         raise APIError(403, "gateway_disabled", "Gateway disabled.")
     if not valid_public_key(payload.public_key) or payload.public_key != gateway.server_public_key:
         raise APIError(409, "gateway_key_mismatch", "Gateway key does not match enrollment.")
-    sweep(session)
+    live = sweep(session, gateway_id=gateway.id)
     gateway.last_heartbeat_at = utcnow()
     if gateway.status in ("provisioning", "unhealthy"):
         gateway.status = "verifying"
     region = session.get(LogicalRegion, gateway.region_id)
     peers = []
-    for assignment in session.scalars(select(PeerAssignment).where(
-        PeerAssignment.gateway_id == gateway.id,
-        PeerAssignment.state.in_(["pending", "ready", "active"]),
-    )).all():
-        if assignment.id in payload.applied_assignment_ids and assignment.state == "pending":
-            assignment.state = "ready"
-        device = session.get(Device, assignment.device_id)
-        subscription = entitled(session, device, gateway.region_id)
-        remaining = (subscription.ends_at - utcnow()).total_seconds() if subscription else 0
+    applied = set(payload.applied_assignment_ids)
+    # Older centers could reserve the same peer twice. Keep its active assignment.
+    active = {a.device_id for a, _, _ in live if a.state == "active"}
+    for assignment, device, ends_at in live:
         if assignment.state in ("pending", "ready"):
-            remaining = min(remaining, (assignment.created_at + timedelta(seconds=PENDING_SECONDS) - utcnow()).total_seconds())
-        ttl = min(LEASE_SECONDS, int(remaining))
+            if device.id in active:
+                release(session, assignment)
+                continue
+            assignment.state = "ready" if assignment.id in applied else "pending"
+        if assignment.state not in ("pending", "ready", "active"):
+            continue
+        ttl = min(LEASE_SECONDS, int((ends_at - utcnow()).total_seconds()))
         if ttl > 0:
             peers.append(PeerOut(assignment_id=assignment.id,
                 public_key=device.tunnel_public_key, address=assignment.client_address,

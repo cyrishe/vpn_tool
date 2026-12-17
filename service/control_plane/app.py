@@ -69,9 +69,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def validation_error_handler(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        details = exc.errors()
-        if request.url.path.startswith("/admin/"):
-            details = [{"loc": error["loc"], "msg": error["msg"]} for error in details]
+        # Validation errors include the raw input by default, including passwords.
+        details = [{"loc": error["loc"], "msg": error["msg"]} for error in exc.errors()]
         return JSONResponse(
             status_code=422,
             content={

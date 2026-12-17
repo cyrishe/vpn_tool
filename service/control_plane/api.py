@@ -9,7 +9,7 @@ from .auth import CurrentUser, DBSession, authenticate
 from .database import begin_write
 from .config import Settings
 from .errors import APIError
-from .models import Device, GatewayNode, PeerAssignment, Plan, Subscription, SwitchOperation
+from .models import Device, Plan, Subscription, SwitchOperation
 from .query_service import (
     active_subscription_query,
     get_authorized_regions,
@@ -28,7 +28,7 @@ from .schemas import (
     UserOut,
 )
 from .switching import confirm_switch, prepare_switch, _serialize_operation
-from .gateways import sweep
+from .gateways import release_device, sweep
 from .time_utils import utcnow
 from .rate_limit import LoginLimiter
 
@@ -112,6 +112,8 @@ def build_api_router(settings: Settings) -> APIRouter:
             raise APIError(
                 403, "device_limit_reached", "The subscription device limit is reached."
             )
+        if session.scalar(select(Device.id).where(Device.tunnel_public_key == payload.tunnel_public_key)):
+            raise APIError(409, "device_key_in_use", "该设备密钥已经登记，请检查本机设备身份。")
         device = Device(
             user_id=user.id,
             client_device_id=payload.client_device_id,
@@ -129,23 +131,7 @@ def build_api_router(settings: Settings) -> APIRouter:
         device = session.get(Device, device_id)
         if device is None or device.user_id != user.id:
             raise APIError(404, "device_not_found", "The device was not found.")
-        assignments = session.scalars(select(PeerAssignment).where(
-            PeerAssignment.device_id == device.id,
-            PeerAssignment.state.in_(["pending", "ready", "active", "draining"]),
-        )).all()
-        for assignment in assignments:
-            assignment.state = "released"
-            assignment.released_at = utcnow()
-            gateway = session.get(GatewayNode, assignment.gateway_id)
-            if gateway is not None:
-                gateway.current_peers = max(0, gateway.current_peers - 1)
-        # Finalize outstanding switches so a delayed confirmation cannot reconnect.
-        for operation in session.scalars(select(SwitchOperation).where(
-            SwitchOperation.device_id == device.id, SwitchOperation.status == "prepared"
-        )).all():
-            operation.status = "rolled_back"
-            operation.completed_at = utcnow()
-        device.active_assignment_id = None
+        release_device(session, device)
         session.commit()
         return serialize_device(session, device)
 
@@ -175,10 +161,10 @@ def build_api_router(settings: Settings) -> APIRouter:
     @router.get("/v1/switches/{operation_id}", response_model=SwitchOperationOut, tags=["switching"])
     def switch_status(operation_id: str, user: CurrentUser, session: DBSession):
         begin_write(session)
-        sweep(session)
         operation = session.get(SwitchOperation, operation_id)
         if operation is None or operation.user_id != user.id:
             raise APIError(404, "switch_operation_not_found", "The switch operation was not found.")
+        sweep(session, device_id=operation.device_id)
         session.commit()
         return _serialize_operation(session, operation)
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from datetime import timedelta
 from sqlalchemy import Select, and_, exists, select
 from sqlalchemy.orm import Session
 
@@ -8,16 +7,19 @@ from .models import (
     GatewayNode,
     LogicalRegion,
     PeerAssignment,
+    Plan,
     PlanRegion,
     Subscription,
 )
 from .schemas import DeviceOut, RegionOut
 from .time_utils import utcnow
+from .gateways import accepting_gateways
 
 
 def active_subscription_query(user_id: str) -> Select[tuple[Subscription]]:
     now = utcnow()
-    return select(Subscription).where(
+    return select(Subscription).join(Plan).where(
+        Plan.is_active.is_(True),
         Subscription.user_id == user_id,
         Subscription.status == "active",
         Subscription.starts_at <= now,
@@ -35,9 +37,7 @@ def get_authorized_regions(session: Session, user_id: str) -> list[RegionOut]:
     ready_gateway = exists().where(
         and_(
             GatewayNode.region_id == LogicalRegion.id,
-            GatewayNode.status == "ready",
-            GatewayNode.current_peers < GatewayNode.capacity,
-            ((GatewayNode.provider == "mock") | (GatewayNode.last_heartbeat_at > utcnow() - timedelta(seconds=30))),
+            *accepting_gateways(),
         )
     )
     rows = session.execute(

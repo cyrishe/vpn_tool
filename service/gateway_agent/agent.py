@@ -47,11 +47,15 @@ class WireGuard:
                 raise ValueError("Invalid peer snapshot")
             desired[peer["public_key"]] = str(address)
             addresses.add(str(address))
-        current = set(self.command("show", self.interface, "peers").split())
-        for key in current - desired.keys():
+        current = {}
+        for line in self.command("show", self.interface, "allowed-ips").splitlines():
+            key, *allowed = line.split()
+            current[key] = allowed
+        for key in current.keys() - desired.keys():
             self.command("set", self.interface, "peer", key, "remove")
         for key, address in desired.items():
-            self.command("set", self.interface, "peer", key, "allowed-ips", address)
+            if current.get(key) != [address]:
+                self.command("set", self.interface, "peer", key, "allowed-ips", address)
 
 
 class Agent:

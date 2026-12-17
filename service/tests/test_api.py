@@ -178,3 +178,40 @@ def test_disconnect_active_device(client, auth_headers):
     assert response.status_code == 200
     assert response.json()["active_region_code"] is None
 
+
+def test_reusing_key_and_malformed_password_return_safe_errors(client, auth_headers):
+    device = register_device(client, auth_headers)
+    response = client.post("/v1/devices", headers=auth_headers, json={
+        "client_device_id": "other-device", "name": "New Mac", "platform": "macos",
+        "tunnel_public_key": device["tunnel_public_key"],
+    })
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "device_key_in_use"
+    invalid = client.post("/v1/auth/login", json={"email": "user@example.com", "password": "secret"})
+    assert invalid.status_code == 422 and "secret" not in invalid.text
+
+
+def test_only_expired_active_demo_fixture_is_refreshed_on_development_start(client):
+    from dataclasses import replace
+    from datetime import timedelta
+    from sqlalchemy import select
+    from control_plane.models import Subscription
+    from control_plane.seed import seed_development_data
+    from control_plane.time_utils import utcnow
+
+    settings = client.app.state.settings
+    with client.app.state.database.session_factory() as session:
+        record = session.scalar(select(Subscription))
+        record.ends_at = utcnow() - timedelta(hours=2)
+        session.commit()
+        seed_development_data(session, settings)
+        assert record.ends_at < utcnow()
+        dev = replace(settings, environment="development")
+        seed_development_data(session, dev)
+        assert record.ends_at > utcnow() + timedelta(days=29)
+        record.ends_at = utcnow() - timedelta(hours=1)
+        record.status = "cancelled"
+        session.commit()
+        seed_development_data(session, dev)
+        assert record.ends_at < utcnow()
+

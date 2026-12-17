@@ -1,6 +1,6 @@
 import base64
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from io import BytesIO
 import json
 import sys
@@ -245,3 +245,77 @@ def test_manual_grant_and_region_changes_reach_client(console):
     })
     assert response.status_code == 200
     assert user_regions() == []
+
+
+def test_renew_keeps_remaining_time_and_rejects_repeat_or_expired_grant(console):
+    client, admin = console
+    create_region(client, admin, "shanghai", "上海")
+    user = open_account(client, admin, ["shanghai"])
+    email = {"email": "tester@example.com"}
+    original = client.post("/admin/api/accounts/lookup", headers=admin, json=email).json()
+    path = "/admin/api/accounts/renew"
+    data = {**email, "expires_at": original["expires_at"], "days": 30}
+    assert client.post(path, headers=user, json=data).status_code == 401
+    assert client.post(path, headers=admin, json={**data, "days": -2}).status_code == 422
+    renewed = client.post(path, headers=admin, json=data).json()
+    assert renewed["regions"] == original["regions"]
+    assert datetime.fromisoformat(renewed["expires_at"]) == datetime.fromisoformat(data["expires_at"]) + timedelta(days=30)
+    assert client.post(path, headers=admin, json=data).status_code == 409
+    assert client.post("/admin/api/accounts/lookup", headers=admin, json=email).json() == renewed
+    from control_plane.models import Subscription
+    with client.app.state.database.session_factory() as session:
+        subscription = session.scalar(select(Subscription))
+        subscription.starts_at = utcnow() - timedelta(days=2)
+        subscription.ends_at = utcnow() - timedelta(days=1)
+        session.commit()
+    assert client.post(path, headers=admin, json={**data, "expires_at": renewed["expires_at"]}).status_code == 409
+
+
+def test_operator_disconnect_is_scoped_and_protected_from_stale_views(console):
+    client, admin = console
+    create_region(client, admin, "shanghai", "上海")
+    user = open_account(client, admin, ["shanghai"])
+    payload = {"name": "shanghai-01", "region": "shanghai", "endpoint": "8.8.4.4:51820",
+               "public_key": SERVER_KEY, "capacity": 10}
+    enrolled = client.post("/admin/api/nodes", headers=admin, json=payload).json()
+    node_id = enrolled["node"]["id"]
+    auth = {"Authorization": "Bearer " + enrolled["credential"]["token"]}
+    for duplicate in [dict(endpoint="8.8.8.8:51820"), dict(public_key=CLIENT_KEY)]:
+        result = client.post("/admin/api/nodes", headers=admin, json={**payload, "name": "new", **duplicate})
+        assert result.status_code == 409
+
+    def sync(ids=()):
+        return client.post("/v1/gateway/sync", headers=auth, json={
+            "public_key": SERVER_KEY, "applied_assignment_ids": ids}).json()["peers"]
+
+    sync()
+    client.post(f"/admin/api/nodes/{node_id}/state", headers=admin, json={"action": "online"})
+    devices = []
+    for i in (2, 3):
+        device = client.post("/v1/devices", headers=user, json={
+            "client_device_id": f"test-device-{i}", "name": f"Mac {i}", "platform": "macos",
+            "tunnel_public_key": base64.b64encode(bytes([i]) * 32).decode()}).json()
+        devices.append(device["id"])
+        op = client.post(f"/v1/devices/{device['id']}/switches",
+                         headers={**user, "Idempotency-Key": f"operation-{i}"},
+                         json={"target_region_code": "shanghai"}).json()
+    peers = sync()
+    sync([p["assignment_id"] for p in peers])
+    email = {"email": "tester@example.com"}
+    result = client.post("/admin/api/accounts/lookup", headers=admin, json=email)
+    assert CLIENT_KEY not in result.text and SERVER_KEY not in result.text
+    assert result.json()["max_devices"] == 3
+    target = next(d for d in result.json()["devices"] if d["id"] == devices[-1])
+    assert target["allocations"][0]["gateway"] == "shanghai-01"
+    path = f"/admin/api/accounts/devices/{target['id']}/disconnect"
+    data = {**email, "assignment_ids": [target["allocations"][0]["id"]]}
+    assert client.post(path, headers=user, json=data).status_code == 401
+    assert client.post(path, headers=admin, json={**data, "email": "other@example.com"}).status_code == 404
+    assert client.post(path, headers=admin, json={**data, "assignment_ids": [devices[0]]}).status_code == 409
+    assert len(sync()) == 2
+    for _ in range(2):
+        assert client.post(path, headers=admin, json=data).status_code == 200
+    assert [p["public_key"] for p in sync()] == [CLIENT_KEY]
+    assert client.get("/admin/api/nodes", headers=admin).json()[0]["current_peers"] == 1
+    assert client.post(f"/v1/switches/{op['operation_id']}/confirm", headers=user,
+                       json={"success": True}).json()["status"] == "rolled_back"

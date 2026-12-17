@@ -1,6 +1,7 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
+byId("local-login").hidden = !["localhost", "127.0.0.1"].includes(location.hostname) || location.port !== "8018";
 const formValues = (form) => Object.fromEntries(new FormData(form));
 const pageSize = 50;
 const offsets = { node: 0, region: 0 };
@@ -10,6 +11,8 @@ let enrolledNode = null;
 let nodeFilter = "";
 let editingRegion = null;
 let busy = false;
+let currentAccount = null;
+let nodeRequest = 0;
 
 function notice(message = "", error = false) {
   const target = byId("notice");
@@ -45,13 +48,15 @@ function resetRegion() {
 
 function lock() {
   token = "";
+  nodeRequest++;
+  clearAccount();
+  byId("node-summary").textContent = "";
   clearCredential();
   resetRegion();
   for (const form of document.forms) form.reset();
   for (const id of ["node-rows", "region-rows", "region-codes", "node-pages", "region-pages", "account-summary"]) {
     byId(id).replaceChildren();
   }
-  byId("account-summary").hidden = true;
   byId("login-panel").hidden = false;
   byId("console").hidden = true;
   byId("logout").hidden = true;
@@ -65,6 +70,7 @@ function lock() {
 }
 
 async function adminRequest(path, method = "GET", body) {
+  const sentToken = token;
   const response = await fetch("/admin/api/" + path, {
     method,
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
@@ -73,6 +79,9 @@ async function adminRequest(path, method = "GET", body) {
     credentials: "omit",
     redirect: "error",
   });
+  if (sentToken !== token) {
+    throw new Error(response.status === 401 ? "请输入有效的管理员访问密钥。" : "登录状态已变化，请重新登录。");
+  }
   if (response.status === 401) lock();
   if (!response.ok) {
     const result = await response.json();
@@ -167,7 +176,7 @@ function nodeStatus(node) {
     terminated: "已退役",
   };
   if (node.status === "ready" && !node.accepting_connections) {
-    if (node.heartbeat_age_seconds >= 30) return badge("心跳超时", "attention");
+    if (!node.simulated && node.heartbeat_age_seconds >= 30) return badge("心跳超时", "attention");
     if (node.current_peers >= node.capacity) return badge("容量已满", "attention");
     return badge("暂停调度", "attention");
   }
@@ -182,7 +191,7 @@ function nodeActions(node) {
     await loadNodes();
     notice("已更新节点 " + node.name + " 的状态。");
   }
-  if (["verifying", "draining"].includes(node.status) && node.heartbeat_age_seconds < 30) {
+  if (["verifying", "draining"].includes(node.status) && (node.simulated || node.heartbeat_age_seconds < 30)) {
     buttons.append(actionButton("上线", () => change("online", "已核验这个节点的 UDP 和实际出口，可以接收用户连接？")));
   }
   if (node.status === "ready") {
@@ -195,17 +204,34 @@ function nodeActions(node) {
 }
 
 async function loadNodes(offset = offsets.node) {
+  const request = ++nodeRequest;
   const query = new URLSearchParams({ offset });
   if (nodeFilter) query.set("region", nodeFilter);
   const nodes = await api("nodes?" + query);
+  if (request !== nodeRequest || !token) return;
   offsets.node = offset;
+  const accepting = nodes.filter(node => node.accepting_connections);
+  const available = accepting.reduce((sum, node) => sum + node.capacity - node.current_peers, 0);
+  byId("node-summary").textContent = "本页可接单 " + accepting.length + " / " + nodes.length +
+    " · 剩余名额 " + available + " · " + new Date().toLocaleTimeString() + " 更新";
   renderRows("node-rows", nodes.map((node) => row([
     node.name, node.region, node.endpoint, nodeStatus(node),
-    node.heartbeat_age_seconds === null ? "尚未连接" : node.heartbeat_age_seconds + " 秒前",
+    node.simulated ? "模拟节点" : node.heartbeat_age_seconds === null ? "尚未连接" : node.heartbeat_age_seconds + " 秒前",
     node.current_peers + " / " + node.capacity, nodeActions(node),
   ])), 7, "当前没有节点。");
   paginate("node", nodes.length, loadNodes);
 }
+
+let polling = false;
+setInterval(async () => {
+  if (busy || polling || !token || document.hidden || byId("nodes").hidden ||
+      !byId("live-nodes").checked || byId("node-rows").contains(document.activeElement)) return;
+  polling = true;
+  try { await loadNodes(); }
+  catch {
+    if (token) byId("node-summary").textContent = "刷新失败，列表可能已过时。请手动刷新。";
+  } finally { polling = false; }
+}, 15000);
 
 function editRegion(region) {
   const form = byId("region-form");
@@ -238,19 +264,64 @@ async function loadBootstrapAvailability() {
   byId("bootstrap-disabled").hidden = result.enabled;
 }
 
+function clearAccount() {
+  currentAccount = null;
+  byId("account-summary").hidden = true;
+  byId("account-summary").textContent = "";
+  byId("renewal").hidden = true;
+  byId("account-devices").hidden = true;
+  byId("device-rows").replaceChildren();
+  byId("device-summary").textContent = "";
+  const form = byId("grant");
+  form.elements.password.value = "";
+  form.elements.regions.value = "";
+}
+
 function showAccount(account) {
+  const form = byId("grant");
+  if (!token || form.elements.email.value.trim().toLowerCase() !== account.email) return;
+  currentAccount = account;
   const summary = byId("account-summary");
-  const expiration = account.expires_at ? new Date(account.expires_at).toLocaleString() : "无生效授权";
-  summary.textContent = account.email + " · " + (account.status === "active" ? "正常" : "停用") + " · " + expiration;
+  const expiration = account.expires_at ? new Date(account.expires_at).toLocaleString() + " 到期" : "无生效授权";
+  summary.textContent = [account.email, account.status === "active" ? "正常" : "停用", expiration,
+    account.regions.join("、")].filter(Boolean).join(" · ");
   summary.hidden = false;
-  byId("grant").elements.regions.value = account.regions.join(", ");
+  form.elements.regions.value = account.regions.join(", ");
+  form.elements.password.value = "";
+  byId("renewal").hidden = account.status !== "active" || !account.expires_at;
+  byId("account-devices").hidden = false;
+  byId("device-summary").textContent = "已登记设备 " + account.devices.length +
+    (account.max_devices ? " / " + account.max_devices : "");
+  renderRows("device-rows", account.devices.map(device => {
+    const allocations = document.createElement("div");
+    for (const assignment of device.allocations) {
+      const entry = document.createElement("div");
+      const state = {pending: "等待节点", ready: "待客户端确认", active: "已分配", draining: "排空中"};
+      entry.textContent = [assignment.region, assignment.gateway, state[assignment.state] ?? assignment.state].join(" · ");
+      allocations.append(entry);
+    }
+    const release = actionButton("释放连接", async () => {
+      if (currentAccount !== account ||
+          !window.confirm("释放 " + account.email + " 的设备「" + device.name + "」的全部连接？")) return;
+      const result = await api("accounts/devices/" + device.id + "/disconnect", "POST", {
+        email: account.email, assignment_ids: device.allocations.map(item => item.id),
+      });
+      showAccount(result);
+      notice("中心已释放连接。网关将在同步或租约到期后移除配置。");
+      await loadNodes();
+    }, "danger");
+    return row([device.name + " · " + device.platform, new Date(device.last_seen_at).toLocaleString(),
+      device.allocations.length ? allocations : "未分配", device.allocations.length ? release : "—"]);
+  }), 4, "此账号尚未登记设备。");
 }
 
 onSubmit("login", async (form) => {
   token = form.elements.token.value.trim();
   form.reset();
   try {
-    await Promise.all([loadNodes(), loadRegions(), loadBootstrapAvailability()]);
+    // Authenticate once before launching the remaining requests.
+    await loadNodes();
+    await Promise.all([loadRegions(), loadBootstrapAvailability()]);
     selectPanel("nodes");
     byId("login-panel").hidden = true;
     byId("console").hidden = false;
@@ -450,10 +521,20 @@ byId("reset-region").addEventListener("click", resetRegion);
 byId("lookup-account").addEventListener("click", (event) => {
   const input = byId("grant").elements.email;
   if (!input.reportValidity()) return;
-  byId("account-summary").hidden = true;
   run(async () => showAccount(await api("accounts/lookup", "POST", { email: input.value })), event.currentTarget);
 });
-byId("grant").elements.email.addEventListener("input", () => { byId("account-summary").hidden = true; });
+byId("grant").elements.email.addEventListener("input", clearAccount);
+onSubmit("renew-form", async () => {
+  const account = currentAccount;
+  const input = byId("renew-days");
+  if (!account?.expires_at || !input.reportValidity()) return;
+  const days = input.valueAsNumber;
+  if (!Number.isInteger(days)) throw new Error("请输入续期天数。");
+  const end = new Date(Date.parse(account.expires_at) + days * 86400000);
+  if (!window.confirm("将 " + account.email + " 续期至 " + end.toLocaleString() + "？")) return;
+  showAccount(await api("accounts/renew", "POST", {email: account.email, expires_at: account.expires_at, days}));
+  notice("已按原到期日续期，地域保持不变。");
+});
 onSubmit("grant", async (form) => {
   const values = formValues(form);
   const payload = {
@@ -462,8 +543,8 @@ onSubmit("grant", async (form) => {
     days: Number(values.days),
   };
   if (values.password) payload.password = values.password;
-  form.elements.password.value = "";
   if (!window.confirm("确定替换 " + payload.email + " 的地域及有效期？")) return;
+  form.elements.password.value = "";
   showAccount(await api("accounts/grant", "PUT", payload));
   notice("已保存账号授权。");
 });
