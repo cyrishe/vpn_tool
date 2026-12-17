@@ -9,4 +9,4 @@ exec python3 -m vpn_client.cli "${1:-regions}" \
   --ca-cert "$root/.runtime/poc/control-$server.crt" \
   --credentials "$root/.runtime/poc/client.json" \
   --state-dir "$root/.runtime/poc/client" \
-  --region shanghai
+  --region "${2:-shanghai}"

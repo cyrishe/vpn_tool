@@ -13,6 +13,8 @@
 @property NSString *exitIP;
 @property NSString *activeRegion;
 @property NSString *selectedRegion;
+@property BOOL needsStop;
+@property NSString *verifiedAt;
 @property BOOL busy;
 @end
 
@@ -31,7 +33,7 @@
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app { return YES; }
 
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
-    if (!self.busy && !self.exitIP) return NSTerminateNow;
+    if (!self.busy && !self.needsStop) return NSTerminateNow;
     NSAlert *alert = [NSAlert new];
     alert.messageText = self.busy ? @"正在操作" : @"请先断开 VPN";
     alert.informativeText = self.busy ? @"请等待当前操作完成。" : @"断开后再退出，以恢复系统路由。";
@@ -91,9 +93,11 @@
         [stack addArrangedSubview:[NSStackView stackViewWithViews:@[login, pilot]]];
     } else {
         [stack addArrangedSubview:[self label:self.account[@"email"] size:13 color:NSColor.secondaryLabelColor]];
-        NSString *status = self.exitIP ? [@"已连接 · " stringByAppendingString:self.activeRegion ?: @"上海"] : @"未连接";
-        [stack addArrangedSubview:[self label:status size:20 color:self.exitIP ? NSColor.systemGreenColor : NSColor.labelColor]];
-        [stack addArrangedSubview:[self label:self.exitIP ? [@"出口 IP  " stringByAppendingString:self.exitIP] : @"出口 IP  —" size:13 color:NSColor.secondaryLabelColor]];
+        NSString *status = self.needsStop ? (self.verifiedAt ? @"出口已核验" : @"出口待核验") : @"未连接";
+        if (self.activeRegion.length) status = [NSString stringWithFormat:@"%@ · %@", status, self.activeRegion];
+        [stack addArrangedSubview:[self label:status size:20 color:self.verifiedAt ? NSColor.systemGreenColor : NSColor.labelColor]];
+        NSString *exit = [NSString stringWithFormat:@"公网 IPv4  %@  %@", self.exitIP ?: @"—", self.verifiedAt ?: @""];
+        [stack addArrangedSubview:[self label:exit size:13 color:NSColor.secondaryLabelColor]];
         self.picker = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
         self.picker.accessibilityLabel = @"已开通地域";
         self.picker.target = self;
@@ -108,16 +112,19 @@
         for (NSMenuItem *item in self.picker.itemArray) {
             if ([item.representedObject[@"code"] isEqual:self.selectedRegion]) [self.picker selectItem:item];
         }
-        self.picker.enabled = !self.busy && !self.exitIP && self.regions.count > 0;
+        self.picker.enabled = !self.busy && !self.needsStop && self.regions.count > 0;
         [stack addArrangedSubview:self.picker];
         [self.picker.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
-        NSButton *connect = [self button:self.exitIP ? @"断开" : @"连接" action:self.exitIP ? @selector(disconnect:) : @selector(connect:)];
-        connect.enabled = !self.busy && (self.exitIP || [self.picker.selectedItem.representedObject[@"availability"] isEqual:@"available"]);
+        NSButton *connect = [self button:self.needsStop ? @"断开" : @"连接" action:self.needsStop ? @selector(disconnect:) : @selector(connect:)];
+        connect.enabled = !self.busy && (self.needsStop || [self.picker.selectedItem.representedObject[@"availability"] isEqual:@"available"]);
         connect.keyEquivalent = @"\r";
         NSButton *refresh = [self button:@"刷新地域" action:@selector(refresh:)];
         NSButton *logout = [self button:@"退出账号" action:@selector(logout:)];
-        logout.enabled = !self.busy && !self.exitIP;
-        [stack addArrangedSubview:[NSStackView stackViewWithViews:@[connect, refresh, logout]]];
+        logout.enabled = !self.busy && !self.needsStop;
+        NSMutableArray *actions = [NSMutableArray arrayWithObject:connect];
+        if (self.needsStop) [actions addObject:[self button:@"核验出口" action:@selector(verify:)]];
+        [actions addObjectsFromArray:@[refresh, logout]];
+        [stack addArrangedSubview:[NSStackView stackViewWithViews:actions]];
     }
     if (self.activity) {
         NSProgressIndicator *spinner = [NSProgressIndicator new];
@@ -177,10 +184,26 @@
     });
 }
 
+- (void)applyStatus:(NSDictionary *)status {
+    self.needsStop = [status[@"needs_stop"] boolValue];
+    self.exitIP = status[@"observed_ip"];
+    self.verifiedAt = [status[@"egress_verified"] boolValue] ?
+        [NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterMediumStyle] : nil;
+    self.activeRegion = self.needsStop ? status[@"region"] : nil;
+    if (self.needsStop) {
+        self.selectedRegion = status[@"region"];
+        for (NSDictionary *region in self.regions) {
+            if ([region[@"code"] isEqual:self.selectedRegion]) self.activeRegion = region[@"name"];
+        }
+    }
+    self.message = status[@"warning"];
+}
+
 - (void)finishLogin:(NSDictionary *)result {
     self.account = result[@"user"];
     self.token = result[@"token"];
     self.regions = result[@"regions"];
+    [self applyStatus:result[@"tunnel"]];
 }
 
 - (void)login:(id)sender {
@@ -204,11 +227,25 @@
     NSDictionary *region = self.picker.selectedItem.representedObject;
     if (![region[@"availability"] isEqual:@"available"]) return;
     [self run:@"connect" payload:@{@"region":region[@"code"]} activity:@"正在连接并验证出口…"
-        completion:^(NSDictionary *result) { self.exitIP = result[@"after_ip"]; self.activeRegion = region[@"name"]; }];
+        completion:^(NSDictionary *result) {
+            if (result[@"tunnel"]) {
+                [self applyStatus:result[@"tunnel"]];
+                self.message = result[@"warning"];
+            } else {
+                [self applyStatus:@{@"needs_stop":@YES, @"region":result[@"region"],
+                                    @"observed_ip":result[@"after_ip"], @"egress_verified":result[@"egress_verified"]}];
+            }
+        }];
+}
+- (void)verify:(id)sender {
+    self.exitIP = nil;
+    self.verifiedAt = nil;
+    [self run:@"status" payload:@{} activity:@"正在核验公网出口…"
+        completion:^(NSDictionary *result) { [self applyStatus:result]; }];
 }
 - (void)disconnect:(id)sender {
     [self run:@"disconnect" payload:@{} activity:@"正在断开…"
-        completion:^(NSDictionary *result) { self.exitIP = nil; self.activeRegion = nil; self.message = result[@"warning"]; }];
+        completion:^(NSDictionary *result) { [self applyStatus:result]; }];
 }
 - (void)refresh:(id)sender {
     [self run:@"regions" payload:@{} activity:@"正在刷新…"
@@ -218,6 +255,7 @@
     self.account = nil;
     self.token = nil;
     self.regions = nil;
+    self.selectedRegion = nil;
     self.message = nil;
     [self render];
 }

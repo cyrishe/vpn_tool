@@ -62,8 +62,9 @@ struct ExitCheck {
                   (response as? HTTPURLResponse)?.statusCode == 200,
                   let value = String(data: body, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   IPv4Address(value) != nil else { continue }
-            if value == expected { return value }
+            guard value == expected else { throw NativeVPNError.unexpectedExit(value) }
+            return value
         }
-        throw NativeVPNError.egressMismatch
+        throw NativeVPNError.exitUnavailable
     }
 }

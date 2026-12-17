@@ -40,6 +40,9 @@ final class AppModel: ObservableObject {
             )
             token = response.accessToken
             device = registered
+            if registered.activeRegionCode != nil {
+                _ = try await api.disconnectDevice(accessToken: response.accessToken, deviceId: registered.id)
+            }
             regions = fetched
             selectedRegion = fetched.first(where: \.isAvailable)?.code ?? ""
             user = response.user
@@ -118,7 +121,7 @@ struct RegionalVPNApp: App {
                             Button(model.connectedRegion == nil ? "连接" : "切换地域") {
                                 Task { await model.connect() }
                             }.buttonStyle(.borderedProminent)
-                                .disabled(model.selectedRegion.isEmpty)
+                                .disabled(model.selectedRegion.isEmpty || model.selectedRegion == model.connectedRegion)
                             Button("断开") { Task { await model.disconnect() } }
                                 .disabled(model.connectedRegion == nil)
                         }

@@ -37,7 +37,8 @@ struct TunnelStart: Codable, Sendable {
 
 enum NativeVPNError: LocalizedError {
     case invalidProfile, missingOptions, extensionRestart
-    case startFailed, stopFailed, egressMismatch, confirmationUnknown
+    case startFailed, stopFailed, exitUnavailable, confirmationUnknown
+    case unexpectedExit(String)
 
     var errorDescription: String? {
         switch self {
@@ -46,7 +47,8 @@ enum NativeVPNError: LocalizedError {
         case .extensionRestart: return "系统要求重启后才能启用新版 VPN 扩展。"
         case .startFailed: return "VPN 没有成功启动，请检查系统批准状态。"
         case .stopFailed: return "VPN 尚未断开，请重试或在系统设置中关闭。"
-        case .egressMismatch: return "未验证到该节点的出口 IP，连接没有完成。"
+        case .exitUnavailable: return "暂时无法查询公网 IPv4，请检查网络后重试。"
+        case .unexpectedExit(let actual): return "实际出口 \(actual) 与所选节点不符，请检查其他 VPN 或代理。"
         case .confirmationUnknown: return "中心未确认连接，已尝试停止隧道。"
         }
     }

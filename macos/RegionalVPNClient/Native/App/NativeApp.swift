@@ -13,6 +13,7 @@ final class NativeModel: ObservableObject {
     @Published var activity: String?
     @Published var message: String?
     @Published var exitIP: String?
+    @Published var verifiedAt: Date?
     @Published var connectedRegion: String?
     @Published var connectedCode: String?
     @Published var needsStop = false
@@ -68,7 +69,26 @@ final class NativeModel: ObservableObject {
 
     func updateStatus() {
         needsStop = vpn.needsStop
-        if !needsStop { exitIP = nil; connectedRegion = nil; connectedCode = nil }
+        if vpn.status != .connected { exitIP = nil; verifiedAt = nil }
+        if !needsStop { connectedRegion = nil; connectedCode = nil }
+    }
+
+    func verifyExit() async {
+        guard activity == nil, vpn.status == .connected, let expected = vpn.currentStart?.endpointIP else {
+            message = "当前隧道缺少可核验的节点信息，请断开后重新连接。"
+            return
+        }
+        activity = "正在核验公网出口…"
+        message = nil
+        exitIP = nil
+        verifiedAt = nil
+        defer { updateStatus(); activity = nil }
+        do {
+            let observed = try await ExitCheck.verify(expected)
+            guard vpn.status == .connected, vpn.currentStart?.endpointIP == expected else { return }
+            exitIP = observed
+            verifiedAt = Date()
+        } catch { message = error.localizedDescription }
     }
 
     private func signIn(_ api: ControlPlaneClient, account: User, token: String, remember: Bool) async throws {
@@ -144,9 +164,12 @@ final class NativeModel: ObservableObject {
             let deadline = ContinuousClock.now + .seconds(30)
             while operation.status == "prepared", operation.profile == nil, ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(500))
-                operation = try await api.switchStatus(accessToken: token, operationId: operation.operationId)
+                guard let operationID else { throw NativeVPNError.invalidProfile }
+                operation = try await api.switchStatus(accessToken: token, operationId: operationID)
             }
-            guard operation.status == "prepared", let profile = operation.profile, profile.regionCode == target.code else {
+            guard operation.status == "prepared", operation.deviceId == device.id,
+                  operation.targetRegionCode == target.code, operation.operationId == operationID,
+                  let profile = operation.profile, profile.regionCode == target.code else {
                 throw NativeVPNError.invalidProfile
             }
             let start = TunnelStart(privateKey: key.rawRepresentation.base64EncodedString(),
@@ -157,6 +180,7 @@ final class NativeModel: ObservableObject {
             activity = "正在连接并验证出口…"
             touchedTunnel = true
             exitIP = nil
+            verifiedAt = nil
             connectedRegion = nil
             connectedCode = nil
             try await vpn.start(start)
@@ -170,21 +194,30 @@ final class NativeModel: ObservableObject {
                 }
                 confirmation = state
             }
-            guard confirmation.status == "committed" else { throw NativeVPNError.confirmationUnknown }
+            guard confirmation.status == "committed", confirmation.operationId == operation.operationId,
+                  confirmation.deviceId == device.id, confirmation.targetRegionCode == target.code,
+                  vpn.status == .connected else { throw NativeVPNError.confirmationUnknown }
             exitIP = ip
+            verifiedAt = Date()
             connectedRegion = target.name
             connectedCode = target.code
         } catch {
+            // A failed tunnel can also make the control server unreachable.
+            // Stop it before sending rollback over the original network.
+            if touchedTunnel {
+                activity = "正在恢复网络…"
+                try? await vpn.stop()
+            }
             let rollback: SwitchOperation?
             if let operationID {
                 rollback = try? await api.confirmSwitch(accessToken: token, operationId: operationID, success: false)
             } else { rollback = nil }
             if touchedTunnel {
-                try? await vpn.stop()
-                if rollback?.status == "rolled_back", let previous, let expected = previous.endpointIP {
+                if !vpn.needsStop, rollback?.status == "rolled_back", let previous, let expected = previous.endpointIP {
                     do {
                         try await vpn.start(previous)
                         exitIP = try await ExitCheck.verify(expected)
+                        verifiedAt = Date()
                         connectedRegion = previousRegion
                         connectedCode = previousCode
                     } catch { try? await vpn.stop() }
@@ -192,6 +225,8 @@ final class NativeModel: ObservableObject {
                 if exitIP == nil, let deviceID { _ = try? await api.disconnectDevice(accessToken: token, deviceId: deviceID) }
             }
             message = error.localizedDescription
+            if touchedTunnel, exitIP != nil { message = "切换失败，已恢复原出口。\(error.localizedDescription)" }
+            if touchedTunnel, exitIP == nil, vpn.needsStop { message = NativeVPNError.stopFailed.localizedDescription }
         }
     }
 
@@ -232,10 +267,16 @@ struct NativeApp: App {
                 Divider()
                 if let user = model.user {
                     Text(user.email).foregroundStyle(.secondary)
-                    Label(model.connectedRegion.map { "已连接 · \($0)" } ?? (model.needsStop ? "系统隧道运行中" : "未连接"),
+                    Label(model.needsStop ? (model.exitIP == nil ? "出口待核验" : "出口已核验") +
+                          (model.connectedRegion.map { " · \($0)" } ?? "") : "未连接",
                           systemImage: model.exitIP == nil ? "circle" : "checkmark.circle.fill")
                         .foregroundStyle(model.exitIP == nil ? Color.secondary : Color.green)
-                    LabeledContent("出口 IP", value: model.exitIP ?? "—")
+                    HStack {
+                        Text("公网 IPv4  " + (model.exitIP ?? "—")).textSelection(.enabled)
+                        if let time = model.verifiedAt { Text(time, style: .time).foregroundStyle(.secondary) }
+                        Spacer()
+                        if model.needsStop { Button("核验出口") { Task { await model.verifyExit() } } }
+                    }
                     if model.regions.isEmpty {
                         Text("暂无已开通地域").foregroundStyle(.secondary)
                     } else {

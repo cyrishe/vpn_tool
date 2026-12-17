@@ -10,6 +10,13 @@ from pathlib import Path
 from .cli import Client
 
 
+def account_client(args, user):
+    if user["email"] != "poc@example.invalid":
+        account_id = str(uuid.UUID(user["id"]))
+        args.state_dir = str(Path.home() / "Library/Application Support/Regional VPN" / account_id)
+    return Client(args)
+
+
 def main():
     payload = json.load(sys.stdin)
     pilot = Path(payload["pilot_dir"])
@@ -26,17 +33,24 @@ def main():
         else:
             account = {"email": payload["email"], "password": payload["password"]}
         login = client.request("/v1/auth/login", account)
+        client = account_client(args, login["user"])
         client.token = login["access_token"]
-        return {"token": client.token, "user": login["user"], "regions": client.request("/v1/regions")}
-    if payload["email"] != "poc@example.invalid":
-        account_id = str(uuid.UUID(payload["user_id"]))
-        args.state_dir = str(Path.home() / "Library/Application Support/Regional VPN" / account_id)
-    client = Client(args)
+        return {"token": client.token, "user": login["user"], "regions": client.request("/v1/regions"),
+                "tunnel": client.status(verify=True)}
+    client = account_client(args, {"id": payload["user_id"], "email": payload["email"]})
     client.token = payload["token"]
+    if action == "status":
+        return client.status(verify=True)
     if action == "regions":
         return {"regions": client.request("/v1/regions")}
     if action == "connect":
-        return client.connect()
+        try:
+            return client.connect()
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError):
+            state = client.status()
+            if state["needs_stop"]:
+                return {"tunnel": state, "warning": "本机可能仍有隧道，请核验出口或点击断开。"}
+            raise
     if action == "disconnect":
         return client.disconnect()
     raise ValueError("未知操作。")

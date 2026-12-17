@@ -32,12 +32,17 @@ public actor ConnectionCoordinator {
             )
             throw error
         }
-        // A lost confirmation response is ambiguous; keep the tunnel and surface
-        // the error instead of falsely claiming the server rolled the switch back.
-        let confirmed = try await api.confirmSwitch(
-            accessToken: token, operationId: operation.operationId, success: true
-        )
-        guard confirmed.status == "committed" else {
+        let confirmed: SwitchOperation
+        do {
+            confirmed = try await api.confirmSwitch(
+                accessToken: token, operationId: operation.operationId, success: true
+            )
+        } catch {
+            // A transport error may have happened after the center committed.
+            confirmed = try await api.switchStatus(accessToken: token, operationId: operation.operationId)
+        }
+        guard confirmed.operationId == operation.operationId, confirmed.deviceId == deviceId,
+              confirmed.targetRegionCode == region, confirmed.status == "committed" else {
             await driver.restorePrevious()
             throw TunnelDriverError.activationFailed
         }
