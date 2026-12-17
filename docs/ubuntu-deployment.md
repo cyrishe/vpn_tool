@@ -38,7 +38,8 @@ sudo systemctl restart regional-control
 
 - **地域**可新增、修改显示名称和省级代码，也可停用。地域代码固定，客户端的权限仍跟随地域。停用会停止调度并释放该地域的现有连接。
 - **节点**显示心跳时间、调度状态和分配数。「接入新 Ubuntu 节点」会提供部署包和两段 SSH 操作的命令。更换机器时，在同一地域登记新节点并上线，再排空、退役旧节点。用户继续选原地域。
-- **账号开通**按邮箱查找账号，为新账号设置初始密码，选择地域和从今天起的有效天数。保存会替换当前授权。付款与开通在首版由管理员处理。
+- **账号与设备**按邮箱查询账号，可看到地域、到期日、设备名额、设备分配到的节点和待确认切换。使用「按原到期日续期」可以保留当前地域并追加天数。新账号、已过期账号或需要改地域时，使用「开通或替换授权」，有效期从今天算起。付款仍由管理员处理。
+- **释放连接**会取消选定设备的分配和未完成切换。设备仍占注册名额，可以重新连接。若分配有变化，需重新查询以免误断新连接。网关在下次同步或租约超时清理 Peer，客户端仍需关闭本地隧道。节点列表默认每 15 秒刷新，汇总仅统计当前页。
 
 本地开发可设置同格式的 `VPN_ADMIN_TOKEN`，启动 `control_plane.app:app` 后访问
 `http://127.0.0.1:8017/admin`。
@@ -131,9 +132,12 @@ macOS 原生联调包用 `bash scripts/build-macos-pilot.sh 101.34.21.167` 构�
 ```bash
 cd /Users/chenghe/work/vpn_tool-dev
 bash scripts/poc-client.sh regions
-bash scripts/poc-client.sh connect
+bash scripts/poc-client.sh connect shanghai
+bash scripts/poc-client.sh status
 bash scripts/poc-client.sh disconnect
 ```
+
+第二个参数是地域代码，省略时使用 `shanghai`。登录联调 App 后点击「核验出口」或执行 `status`，客户端会读取本机隧道状态，在隧道存在时查询公网 IPv4 并与目标节点比较。联调版通过 ifconfig.co 或 api.ipify.org 查公网地址。查询失败会清除已核验标记，仍可断开。若本机已断开而中心暂时不可达，可恢复网络后再次执行 `disconnect` 重试释放。IPv6 路由、DNS 恢复和实际平台归属要在真机单独核验。
 
 用户密码、客户端私钥及信任证书位于 `.runtime/poc/`，不上传 Git。
 客户端仍是命令行联调版，connect/disconnect 的系统操作会请求 sudo。

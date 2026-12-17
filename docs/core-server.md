@@ -39,7 +39,8 @@ python -m uvicorn control_plane.app:app --host 127.0.0.1 --port 8000
 
 gateway 命令输出的凭证文件权限为 600。通过 SSH 安全传到对应网关的
 /etc/regional-vpn/gateway.json，不发给用户。重复接入使用独立节点名。
-节点首次同步时由 provisioning 进入 ready；停止心跳 30 秒后不再接受新调度。
+节点首次同步后进入 `verifying`，管理员核验上线后才进入 `ready`。停止心跳 30 秒后不再接受新调度，未完成切换会在下一次相关检查时撤回。
+同一设备重复选择当前地域时，调度器会避开原节点。有可用备用节点时可以切换，只有原节点可接单时返回 `409 device_already_connected`。容量耗尽或无健康节点仍返回 503。旧连接保留到切换成功或明确断开。Agent 对照当前 WireGuard 配置，仅写入有差异的 Peer。
 同一地域增加第二台服务器重复执行 gateway 命令即可，用户不选节点。
 
 ```bash

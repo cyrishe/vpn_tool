@@ -5,8 +5,8 @@
 
 ## 固定服务器
 
-当前联调中心部署在 Ubuntu `101.34.21.167`，数据库为服务器上的 SQLite，
-服务、网关和备份均由 systemd 托管。客户端直接连接 HTTPS，不依赖 Mac 中心。
+上次联调中心部署在 Ubuntu `101.34.21.167`，数据库为服务器上的 SQLite，
+服务、网关和备份均由 systemd 托管。2026 年 12 月 17 日复测时未能连通中心，部署前请确认主机和网络。
 当前操作说明以 [Ubuntu 部署文档](docs/ubuntu-deployment.md) 为准。
 
 最小原生 App：`bash scripts/build-macos-pilot.sh 101.34.21.167`。
@@ -14,25 +14,21 @@
 
 ## 当前开发入口
 
-以下为保留的本地开发预览，与正式 Ubuntu 中心独立。
-
-核心服务端与地域节点接入见 [核心服务端](docs/core-server.md)。
-正式客户端需要系统 VPN 隧道；下方网页仅为既有流程预览。
-
-早期分模块计划和验收标准见 [开发计划](docs/development-plan.md)。
-第一阶段提供浏览器可操作预览，连接仍为模拟，不改变 IP 或路由。
+在仓库根目录运行以下命令，启动本地预览服务。
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python3 -m pip install -r service/requirements.txt
-cd service
-python3 -m uvicorn control_plane.app:app --host 127.0.0.1 --port 8017
+bash scripts/preview-admin.sh
 ```
 
-打开 <http://127.0.0.1:8017>，使用 `demo@example.com` / `demo-password`。
-可验证登录、服务端地域列表、模拟连接、切换、断开和退出。
-预览仅在 development 环境提供。浏览器不是系统 VPN 客户端。
+打开[模拟客户端](http://127.0.0.1:8018/)和[本地管理后台](http://127.0.0.1:8018/admin)。首次启动会在 `.runtime/admin-preview/` 创建独立的演示库和管理员密钥。Mac 上可在仓库根目录另开终端执行 `pbcopy < .runtime/admin-preview/token`，在后台粘贴登录。
+
+客户端用 `demo@example.com` 和 `demo-password` 登录并模拟连接上海。在后台「账号与设备」查询该邮箱，即可测试续期和释放连接。回到模拟客户端点击「刷新状态」确认结果。模拟操作不会改变 Mac 的网络出口。
+
+核心服务端与地域节点接入见 [核心服务端](docs/core-server.md)。
+早期分模块计划和验收标准见 [开发计划](docs/development-plan.md)。
 
 本目录现在包含两个相互独立的部分：
 
@@ -45,7 +41,7 @@ python3 -m uvicorn control_plane.app:app --host 127.0.0.1 --port 8017
 中心支持[网页管理后台](docs/ubuntu-deployment.md#网页管理后台)，可管理地域、节点和人工开通。
 架构和分阶段计划见 [docs/mvp-architecture.md](docs/mvp-architecture.md)。
 
-## 产品原型快速启动
+## Swift Package 模拟客户端
 
 启动控制面：
 
@@ -68,7 +64,7 @@ cd macos/RegionalVPNClient
 swift run RegionalVPNClient
 ```
 
-运行测试：
+从仓库根目录运行测试，Swift 部分使用 Swift 6 和 Swift Testing。
 
 ```bash
 cd service
