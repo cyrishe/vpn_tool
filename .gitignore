@@ -20,3 +20,13 @@ htmlcov/
 # Swift build output
 .build/
 
+
+.venv/
+*.pem
+*.key
+output/
+clients/android/.gradle/
+clients/android/*/build/
+clients/android/local.properties
+macos/RegionalVPNClient/Generated/
+macos/RegionalVPNClient/*.xcodeproj/

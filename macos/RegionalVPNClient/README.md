@@ -1,51 +1,7 @@
-# Regional VPN macOS Client
+# 经纬 iOS 和 macOS 客户端
 
-SwiftUI macOS 客户端原型。当前真实连接本地控制面，但使用
-`MockTunnelDriver`，不会创建 VPN、修改 DNS 或系统路由。
+两个目标共用 SwiftUI、WKWebView 与 NEVPNManager。只允许预设控制站点的主框架发送连接指令。设备标识为本机生成的随机 UUID。VPN 临时密码经钥匙串引用交给系统。
 
-## 运行
+在此目录执行 `swift test` 和 `swift run RegionalVPNClient` 可在 Mac 上联调 127.0.0.1:8765。SwiftPM 版本只显示预览与手动配置。
 
-先启动服务端：
-
-```bash
-cd ../../../service
-uvicorn control_plane.app:app --reload
-```
-
-再启动客户端：
-
-```bash
-swift run RegionalVPNClient
-```
-
-默认控制面地址：
-
-```text
-http://127.0.0.1:8000
-```
-
-可覆盖：
-
-```bash
-VPN_CONTROL_PLANE_URL=http://127.0.0.1:8000 swift run RegionalVPNClient
-```
-
-演示账户：
-
-```text
-demo@example.com
-demo-password
-```
-
-## 测试
-
-```bash
-swift test
-```
-
-## 下一阶段
-
-将 `MockTunnelDriver` 替换为 Xcode App 中的 WireGuardKit 和 Packet Tunnel
-Extension。该步骤需要 Apple Network Extension capability、签名和系统 VPN
-授权，无法只靠 Swift Package 完成。
-
+正式目标需用 XcodeGen 从 [project.yml](project.yml) 生成工程。选择 RegionalVPNPhone 或 RegionalVPNMac，设置签名团队、Bundle ID、CONTROL_ORIGIN 和 Personal VPN 能力。详见[发布检查](../../docs/release.md)。此前的 v1 模拟控制模块只用于保留原型的测试代码，原生目标仅编译 Console.swift 和 RegionalVPNClientApp。

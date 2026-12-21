@@ -3,9 +3,7 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 
-def register_device(
-    client: TestClient, auth_headers: dict[str, str]
-) -> dict[str, object]:
+def register_device(client: TestClient, auth_headers: dict[str, str]) -> dict[str, object]:
     response = client.post(
         "/v1/devices",
         headers=auth_headers,
@@ -34,9 +32,7 @@ def prepare_switch(
     )
 
 
-def test_login_and_authorized_regions(
-    client: TestClient, auth_headers: dict[str, str]
-) -> None:
+def test_login_and_authorized_regions(client: TestClient, auth_headers: dict[str, str]) -> None:
     response = client.get("/v1/regions", headers=auth_headers)
     assert response.status_code == 200
     assert [region["code"] for region in response.json()] == [
@@ -153,3 +149,112 @@ def test_authentication_and_device_ownership_are_server_side(
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "authentication_required"
 
+
+def test_retry_after_rollback_and_conflicting_key(client, auth_headers):
+    device = register_device(client, auth_headers)["id"]
+    first = prepare_switch(client, auth_headers, device, "shanghai", "first-prepare").json()
+    assert (
+        prepare_switch(client, auth_headers, device, "beijing", "first-prepare").status_code == 409
+    )
+    assert (
+        prepare_switch(client, auth_headers, device, "beijing", "other-prepare").status_code == 409
+    )
+    url = f"/v1/switches/{first['operation_id']}/confirm"
+    assert (
+        client.post(url, headers=auth_headers, json={"success": False}).json()["status"]
+        == "rolled_back"
+    )
+    assert (
+        client.post(url, headers=auth_headers, json={"success": True}).json()["status"]
+        == "rolled_back"
+    )
+    retry = prepare_switch(client, auth_headers, device, "beijing", "retry-prepare")
+    assert retry.json()["profile"]["config_version"] == 2
+
+
+def test_candidate_expiry_releases_capacity(client, auth_headers):
+    from datetime import timedelta
+
+    from control_plane.models import GatewayNode, SwitchOperation
+    from control_plane.time_utils import utcnow
+
+    device = register_device(client, auth_headers)["id"]
+    first = prepare_switch(client, auth_headers, device, "beijing", "first-expired").json()
+    with client.app.state.database.session_factory() as db:
+        db.get(SwitchOperation, first["operation_id"]).created_at = utcnow() - timedelta(minutes=6)
+        db.commit()
+    retry = prepare_switch(client, auth_headers, device, "shanghai", "retry-expired")
+    assert retry.status_code == 200
+    with client.app.state.database.session_factory() as db:
+        assert db.get(GatewayNode, first["profile"]["gateway_id"]).current_peers == 0
+    url = f"/v1/switches/{first['operation_id']}/confirm"
+    assert (
+        client.post(url, headers=auth_headers, json={"success": True}).json()["status"]
+        == "rolled_back"
+    )
+
+
+def test_parallel_last_slot_and_idempotency(client, auth_headers):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from control_plane.models import GatewayNode
+    from sqlalchemy import select
+
+    devices = [register_device(client, auth_headers)["id"]]
+    devices.append(
+        client.post(
+            "/v1/devices",
+            headers=auth_headers,
+            json={
+                "client_device_id": "second-device",
+                "name": "test",
+                "platform": "ios",
+                "tunnel_public_key": "second-device-pub",
+            },
+        ).json()["id"]
+    )
+    with client.app.state.database.session_factory() as db:
+        gateway = db.scalar(select(GatewayNode).where(GatewayNode.name == "mock-shanghai-01"))
+        gateway.capacity = 1
+        db.commit()
+
+    def connect(index):
+        return prepare_switch(
+            client, auth_headers, devices[index], "shanghai", f"last-slot-{index}"
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(connect, (0, 1)))
+    assert sorted(r.status_code for r in results) == [200, 503]
+    winner = next(i for i, r in enumerate(results) if r.status_code == 200)
+    assert connect(winner).json() == results[winner].json()
+    with client.app.state.database.session_factory() as db:
+        assert db.get(GatewayNode, gateway.id).current_peers == 1
+
+
+def test_schedule_by_ratio_excludes_real_nodes(client, auth_headers):
+    from control_plane.models import GatewayNode
+    from sqlalchemy import select
+
+    device = register_device(client, auth_headers)["id"]
+    with client.app.state.database.session_factory() as db:
+        small = db.scalar(select(GatewayNode).where(GatewayNode.name == "mock-shanghai-01"))
+        small.capacity = 2
+        small.current_peers = 1
+        for provider, count in [("mock", 3), ("tailscale", 0)]:
+            db.add(
+                GatewayNode(
+                    region_id=small.region_id,
+                    name=provider,
+                    provider=provider,
+                    cloud_region="SH",
+                    endpoint=provider,
+                    server_public_key="pub",
+                    status="ready",
+                    capacity=10,
+                    current_peers=count,
+                )
+            )
+        db.commit()
+    result = prepare_switch(client, auth_headers, device, "shanghai", "load-ratio")
+    assert result.json()["profile"]["endpoint"] == "mock"

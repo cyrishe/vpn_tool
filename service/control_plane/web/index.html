@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>经纬 · Regional VPN</title>
+  <link rel="icon" href="mark.svg"><link rel="stylesheet" href="ui.css">
+  <script defer src="probe.js"></script><script defer src="shared.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><img src="mark.svg" width="32" height="32" alt="">经纬 <span>Regional VPN</span></div>
+<button id="logout" hidden class="quiet">退出登录</button></div></header>
+<main class="wrap">
+  <section id="gate">
+    <div class="intro">
+      <div class="eyebrow">REGIONAL &nbsp; / &nbsp; VPN</div>
+      <h1>选择你的上网地区</h1>
+      <p>查看套餐，连接已开通的地区，核对公网出口。</p>
+    </div>
+    <form id="unlock">
+      <h2>登录账号</h2>
+      <label for="email">邮箱</label><input id="email" type="email" required autocomplete="username" placeholder="name@example.com">
+      <label for="password">密码</label><input id="password" type="password" required autocomplete="current-password">
+      <button class="primary wide">登录</button><p role="alert" id="gateError"></p>
+      <a href="check.html">仅检测公网 IP ↗</a>
+    </form>
+  </section>
+  <div id="desk" hidden>
+    <div class="heading account"><div><h2 id="plan"></h2><p id="member"></p></div><button id="refresh">刷新</button></div>
+    <p id="dates"></p>
+    <p id="regions"></p>
+    <p id="notice" role="status"></p>
+    <div class="hero">
+      <div class="eyebrow" id="mode">个人连接</div>
+      <h1 id="current"></h1>
+      <p id="info"></p>
+      <div class="actions">
+        <select id="region" aria-label="已开通地区"></select>
+        <button class="primary" id="connect">连接</button><button id="disconnect" hidden>断开</button>
+      </div>
+    </div>
+    <section id="manual" hidden class="card">
+      <h2>添加系统 VPN</h2>
+      <p>在系统 VPN 设置中选择 IKEv2，使用用户名和密码认证（EAP-MSCHAPv2）。以下凭据只显示一次，请在 3 分钟内完成首次连接。</p>
+      <div id="credentials"></div>
+    </section>
+      <section class="card">
+        <div class="heading"><h2>浏览器出口检测</h2><button id="test">立即检测</button></div>
+        <div class="compare">
+          <article><small>切换前</small><strong id="beforeIP">—</strong><span id="beforeGeo">等待采样</span></article>
+          <span class="arrow" aria-hidden="true">→</span>
+          <article><small>当前出口</small><strong id="afterIP">—</strong><span id="afterGeo">等待采样</span></article>
+        </div>
+        <p class="result" id="verdict" role="status">检测后显示浏览器实际访问的 IP 和地区。</p>
+        <label class="row"><input id="auto" type="checkbox">连接和断开时自动对比</label>
+        <p class="minor">检测会直接访问 ipapi.co，对方可见公网 IP。仅反映本次浏览器请求，不读取 GPS。</p>
+      </section>
+
+    <section class="card">
+      <div class="heading"><h2>我的连接</h2><small id="traffic"></small></div>
+      <div id="records" class="list"></div>
+    </section>
+  </div>
+</main></body></html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>经纬 · Regional VPN</title>
+  <link rel="icon" href="mark.svg"><link rel="stylesheet" href="ui.css">
+  <script defer src="probe.js"></script><script defer src="shared.js"></script><script defer src="admin.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><img src="mark.svg" width="32" height="32" alt="">经纬 <span>管理后台</span></div>
+<button hidden id="lock" class="quiet">锁定</button></div></header>
+<main class="wrap">
+  <section id="gate">
+    <div class="intro">
+      <div class="eyebrow">REGIONAL &nbsp; / &nbsp; VPN</div>
+      <h1>服务管理</h1>
+      <p>管理用户订阅、地区节点和连接记录。</p>
+    </div>
+    <form id="unlock" autocomplete="off">
+      <h2>管理员登录</h2>
+      <p>输入后端启动终端显示的本次解锁码。</p>
+      <label for="token">后台管理码</label>
+      <input id="token" type="password" autocomplete="off" required autofocus placeholder="粘贴解锁码">
+      <button class="primary wide">解锁</button>
+      <p id="gateError" role="alert"></p>
+      <a href="check.html">仅检测浏览器 IP &nbsp; ↗</a>
+    </form>
+  </section>
+  <div id="desk" hidden>
+
+    <div class="heading">
+      <nav><button id="usersTab" aria-pressed="true">用户订阅</button>
+        <button id="nodesTab">地区节点</button><button id="logsTab">连接记录</button></nav>
+      <button id="refresh">刷新</button>
+    </div>
+    <p id="notice" role="status"></p>
+    <section id="users">
+      <div class="heading"><h2>用户订阅</h2><button class="primary" id="newUser">＋ 开通订阅</button></div>
+      <div class="list" id="members"></div>
+    </section>
+    <section id="logs" hidden><h2>最近 100 条连接</h2><div class="list" id="records"></div></section>
+    <section id="nodes" hidden>
+      <div class="heading"><h2>地区节点</h2><button class="primary" id="add">＋ 接入节点</button></div>
+      <aside id="acme" hidden>后端尚未配置证书签发，请配置 VPN_ACME_EMAIL 及 VPN_ACCEPT_ACME_TOS 后再接入。</aside>
+      <div id="inventory"></div>
+      <p class="minor">仅向健康的节点分配连接。暂停后不再接收新连接，已连接用户可继续使用。</p>
+    </section>
+  </div>
+</main>
+<dialog id="subscription" aria-labelledby="orderTitle"><form id="order" autocomplete="off">
+  <div class="heading"><h2 id="orderTitle">开通订阅</h2><button type="button" id="cancel" class="quiet">取消</button></div>
+  <label for="email">用户邮箱</label><input type="email" id="email" required>
+  <div id="newPassword"><label for="initial">初始登录密码</label><input id="initial" type="password" minlength="10" placeholder="至少 10 位" autocomplete="new-password"></div>
+  <div class="pair"><label>套餐名称<input id="plan" required value="地区月卡"></label><label>并发上限<input type="number" min="1" max="20" id="concurrency" value="3" required></label></div>
+  <label for="expiry">到期时间（本地时间）</label><input type="datetime-local" id="expiry" required>
+  <fieldset><legend>已开通地区</legend><div id="choices"></div></fieldset>
+  <div class="pair"><label>本期金额（元）<input required type="number" min="0" step="0.01" id="price" value="0"></label>
+  <label class="row"><input type="checkbox" id="paid">已收款</label></div>
+  <p class="minor">更新订阅将替换当前套餐，并回收原订阅下的连接。</p>
+  <p role="alert" id="orderError"></p><button class="primary wide">保存订阅</button>
+</form></dialog>
+<dialog id="wizard" aria-labelledby="title">
+  <form autocomplete="off" id="enroll">
+    <div class="heading"><h2 id="title">接入云服务器</h2><button id="close" type="button" class="quiet" aria-label="关闭">✕</button></div>
+    <div id="details">
+      <p>适用于你管理的 Linux 云主机，需 root 或免密 sudo。请从云平台控制台获取主机指纹。</p>
+      <label class="row"><input id="cohost" type="checkbox">这台服务器也是当前后端（通过本机 SSH 管理）</label>
+      <label for="address">公网 IPv4</label>
+      <input id="address" required maxlength="15" placeholder="服务器地址 · SSH 22">
+      <div class="pair">
+        <div><label for="province">目标地区</label><select id="province" required></select></div>
+        <div><label for="capacity">连接容量</label><input id="capacity" required type="number" min="1" max="4000" value="10"></div>
+      </div>
+      <label for="username">SSH 用户名</label><input id="username" required maxlength="32" value="root">
+    </div>
+    <div hidden id="verify">
+      <p id="summary"></p>
+      <label for="domain">节点域名（支持 Windows 时必填）</label><input id="domain" placeholder="请先将域名 A 记录指向此 IP">
+      <small>SSH 主机指纹</small><code id="fingerprint"></code>
+      <label class="row"><input type="checkbox" id="accept">已与云平台控制台的指纹核对一致</label>
+      <label for="password">一次性 SSH 密码</label>
+      <input id="password" type="password" autocomplete="new-password" maxlength="512">
+      <p class="minor" id="keyHint"></p>
+
+      <p class="minor">将添加管理公钥、申请证书、部署 IKEv2 并开启 IPv4 转发。仅用于无现有 IPsec 业务的主机。密码仅用于安装公钥。</p>
+    </div>
+    <p id="stepMessage" role="status"></p>
+    <button id="submit" class="primary wide">读取主机指纹</button>
+  </form>
+</dialog>
+</body>
+</html>

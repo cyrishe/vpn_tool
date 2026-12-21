@@ -1,0 +1,40 @@
+name: RegionalVPN
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "0.3.0"
+    CODE_SIGN_STYLE: Automatic
+    CONTROL_ORIGIN: https://unconfigured.invalid
+targetTemplates:
+  PersonalClient:
+    type: application
+    sources:
+      - Sources/RegionalVPNClientApp
+      - Sources/RegionalVPNClientCore/Console.swift
+    entitlements:
+      path: Generated/${target_name}.entitlements
+      properties:
+        com.apple.developer.networking.vpn.api: [allow-vpn]
+    info:
+      path: Generated/${target_name}-Info.plist
+      properties:
+        CFBundleDisplayName: 经纬
+        ControlOrigin: $(CONTROL_ORIGIN)
+        UILaunchScreen: {}
+targets:
+  RegionalVPNPhone:
+    templates: [PersonalClient]
+    platform: iOS
+    deploymentTarget: "17.0"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.regionalvpn.phone
+        TARGETED_DEVICE_FAMILY: "1,2"
+  RegionalVPNMac:
+    templates: [PersonalClient]
+    platform: macOS
+    deploymentTarget: "14.0"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.regionalvpn.desktop

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from datetime import timedelta
+
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from .errors import APIError
@@ -26,9 +27,7 @@ def _client_address(region: LogicalRegion, device: Device) -> str:
     return f"10.77.{region_octet}.{device_octet}/32"
 
 
-def _serialize_operation(
-    session: Session, operation: SwitchOperation
-) -> SwitchOperationOut:
+def _serialize_operation(session: Session, operation: SwitchOperation) -> SwitchOperationOut:
     region = session.get(LogicalRegion, operation.target_region_id)
     assignment = session.get(PeerAssignment, operation.candidate_assignment_id)
     gateway = session.get(GatewayNode, assignment.gateway_id) if assignment else None
@@ -60,6 +59,41 @@ def _serialize_operation(
     )
 
 
+def _serialize_writes(session: Session, user: User) -> None:
+    if session.get_bind().dialect.name == "sqlite":
+        session.execute(text("BEGIN IMMEDIATE"))
+    else:
+        session.get(User, user.id, with_for_update=True)
+
+
+def _release(session: Session, assignment: PeerAssignment) -> None:
+    gateway = session.get(GatewayNode, assignment.gateway_id, with_for_update=True)
+    if gateway is not None:
+        gateway.current_peers = max(0, gateway.current_peers - 1)
+    assignment.state = "released"
+    assignment.released_at = utcnow()
+
+
+def _expire_candidates(session: Session) -> None:
+    now = utcnow()
+    expired = session.scalars(
+        select(SwitchOperation)
+        .where(
+            SwitchOperation.status == "prepared",
+            SwitchOperation.created_at < now - timedelta(minutes=5),
+        )
+        .with_for_update()
+    ).all()
+    for operation in expired:
+        candidate = session.get(PeerAssignment, operation.candidate_assignment_id)
+        if candidate and candidate.state == "ready":
+            _release(session, candidate)
+            session.flush()
+        operation.status = "rolled_back"
+        operation.completed_at = now
+    session.flush()
+
+
 def prepare_switch(
     session: Session,
     user: User,
@@ -67,6 +101,8 @@ def prepare_switch(
     target_region_code: str,
     idempotency_key: str,
 ) -> SwitchOperationOut:
+    _serialize_writes(session, user)
+    _expire_candidates(session)
     existing = session.scalar(
         select(SwitchOperation).where(
             SwitchOperation.user_id == user.id,
@@ -74,21 +110,21 @@ def prepare_switch(
         )
     )
     if existing is not None:
-        if existing.device_id != device_id:
+        target = session.get(LogicalRegion, existing.target_region_id)
+        if existing.device_id != device_id or target is None or target.code != target_region_code:
             raise APIError(
                 409,
                 "idempotency_conflict",
-                "This idempotency key was used for another device.",
+                "This idempotency key was used for another request.",
             )
+        session.commit()
         return _serialize_operation(session, existing)
 
     device = session.get(Device, device_id)
     if device is None or device.user_id != user.id:
         raise APIError(404, "device_not_found", "The device was not found.")
 
-    region = session.scalar(
-        select(LogicalRegion).where(LogicalRegion.code == target_region_code)
-    )
+    region = session.scalar(select(LogicalRegion).where(LogicalRegion.code == target_region_code))
     if region is None or not region.is_enabled:
         raise APIError(404, "region_not_found", "The target region is unavailable.")
 
@@ -96,9 +132,7 @@ def prepare_switch(
         active_subscription_query(user.id).order_by(Subscription.ends_at.desc())
     )
     if subscription is None:
-        raise APIError(
-            403, "subscription_required", "An active subscription is required."
-        )
+        raise APIError(403, "subscription_required", "An active subscription is required.")
     allowed = session.get(PlanRegion, (subscription.plan_id, region.id))
     if allowed is None:
         raise APIError(
@@ -107,21 +141,33 @@ def prepare_switch(
             "The active subscription does not include this region.",
         )
 
+    pending = session.scalar(
+        select(SwitchOperation).where(
+            SwitchOperation.device_id == device.id, SwitchOperation.status == "prepared"
+        )
+    )
+    if pending:
+        raise APIError(409, "switch_pending", "Another switch is waiting for confirmation.")
+
     gateway = session.scalar(
         select(GatewayNode)
         .where(
             GatewayNode.region_id == region.id,
             GatewayNode.status == "ready",
+            GatewayNode.provider == "mock",
             GatewayNode.current_peers < GatewayNode.capacity,
         )
-        .order_by(GatewayNode.current_peers, GatewayNode.name)
+        .order_by(GatewayNode.current_peers / GatewayNode.capacity, GatewayNode.name)
+        .limit(1)
+        .with_for_update()
     )
     if gateway is None:
-        raise APIError(
-            503, "region_capacity_unavailable", "No healthy gateway is available."
-        )
+        raise APIError(503, "region_capacity_unavailable", "No healthy gateway is available.")
 
-    next_version = device.config_version + 1
+    last_version = session.scalar(
+        select(func.max(PeerAssignment.config_version)).where(PeerAssignment.device_id == device.id)
+    )
+    next_version = max(last_version or 0, device.config_version) + 1
     assignment = PeerAssignment(
         device_id=device.id,
         gateway_id=gateway.id,
@@ -143,40 +189,26 @@ def prepare_switch(
     )
     gateway.current_peers += 1
     session.add(operation)
-    try:
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        existing = session.scalar(
-            select(SwitchOperation).where(
-                SwitchOperation.user_id == user.id,
-                SwitchOperation.idempotency_key == idempotency_key,
-            )
-        )
-        if existing is None:
-            raise
-        return _serialize_operation(session, existing)
+    session.commit()
     return _serialize_operation(session, operation)
 
 
 def confirm_switch(
     session: Session, user: User, operation_id: str, success: bool
 ) -> SwitchOperationOut:
+    _serialize_writes(session, user)
+    _expire_candidates(session)
     operation = session.get(SwitchOperation, operation_id)
     if operation is None or operation.user_id != user.id:
-        raise APIError(
-            404, "switch_operation_not_found", "The switch operation was not found."
-        )
+        raise APIError(404, "switch_operation_not_found", "The switch operation was not found.")
     if operation.status != "prepared":
+        session.commit()
         return _serialize_operation(session, operation)
 
     device = session.get(Device, operation.device_id)
     candidate = session.get(PeerAssignment, operation.candidate_assignment_id)
     if device is None or candidate is None:
-        raise APIError(
-            409, "switch_state_invalid", "The switch operation is incomplete."
-        )
-    candidate_gateway = session.get(GatewayNode, candidate.gateway_id)
+        raise APIError(409, "switch_state_invalid", "The switch operation is incomplete.")
 
     now = utcnow()
     if success:
@@ -186,13 +218,7 @@ def confirm_switch(
             else None
         )
         if previous is not None and previous.state == "active":
-            previous.state = "released"
-            previous.released_at = now
-            previous_gateway = session.get(GatewayNode, previous.gateway_id)
-            if previous_gateway is not None:
-                previous_gateway.current_peers = max(
-                    0, previous_gateway.current_peers - 1
-                )
+            _release(session, previous)
 
         candidate.state = "active"
         candidate.activated_at = now
@@ -201,15 +227,9 @@ def confirm_switch(
         device.last_seen_at = now
         operation.status = "committed"
     else:
-        candidate.state = "released"
-        candidate.released_at = now
-        if candidate_gateway is not None:
-            candidate_gateway.current_peers = max(
-                0, candidate_gateway.current_peers - 1
-            )
+        _release(session, candidate)
         operation.status = "rolled_back"
 
     operation.completed_at = now
     session.commit()
     return _serialize_operation(session, operation)
-

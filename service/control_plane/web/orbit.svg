@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 330" fill="none">
+<defs>
+  <pattern id="p" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".9" fill="#ace6c7" opacity=".45"/></pattern>
+  <radialGradient id="h" cx=".3" cy=".25" r=".75"><stop stop-color="#339379" stop-opacity=".44"/><stop offset="1" stop-color="#288471" stop-opacity="0"/></radialGradient>
+  <g id="dot"><circle r="15" fill="#83ffd4" opacity=".16"/><circle r="7" stroke="#79ebc7"/><circle r="3.4" fill="#d2ffbd"/></g>
+</defs>
+<circle cx="276" cy="188" r="153" fill="url(#h)"/>
+<circle cx="276" cy="188" r="153" fill="url(#p)"/>
+<g stroke="#7ad6bd" opacity=".34" transform="rotate(22 276 188)">
+  <circle cx="276" cy="188" r="153"/><ellipse cx="276" cy="188" rx="130" ry="153"/><ellipse cx="276" cy="188" rx="74" ry="153"/>
+  <path d="M276 35v306M123 188h306M137 124q139 -48 278 0M137 252q139 48 278 0M178 71q98 -43 196 0M178 305q98 43 196 0"/>
+</g>
+<ellipse cx="269" cy="170" rx="242" ry="88" transform="rotate(-31 269 170)" stroke="#a3f8c3" opacity=".4" stroke-dasharray="4 6"/>
+<path d="M125 209Q170 38 263 102Q363 145 386 223" stroke="#b8fec8" stroke-width="1.5"/>
+<path d="M125 209Q305 317 386 223Q418 146 446 155" stroke="#76d9bb"/>
+<use href="#dot" x="125" y="209"/><use href="#dot" x="263" y="102"/><use href="#dot" x="386" y="223"/>
+</svg>

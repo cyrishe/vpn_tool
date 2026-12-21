@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>经纬 · 浏览器出口检测</title>
+  <link rel="icon" href="mark.svg"><link rel="stylesheet" href="ui.css">
+  <script defer src="probe.js"></script><script defer src="check.js"></script>
+</head>
+<body>
+<header><div class="wrap bar"><div class="brand"><img src="mark.svg" width="32" height="32" alt="">经纬 <span>Regional VPN</span></div><a id="back" href="./" hidden>返回控制台</a></div></header>
+<main class="wrap" id="checker">
+  <h1>浏览器出口检测</h1>
+  <p>先记录原网络，再到系统 VPN 设置选择出口，返回本页检测。断开后可再次检测。</p>
+  <section class="card">
+    <div class="compare">
+      <article><small>原网络</small><strong id="beforeIP">—</strong><span id="beforeGeo">等待采样</span><button id="capture">记录原网络</button></article>
+      <span class="arrow" aria-hidden="true">→</span>
+      <article><small>当前出口</small><strong id="afterIP">—</strong><span id="afterGeo">等待采样</span><button class="primary" id="check" disabled>检测当前出口</button></article>
+    </div>
+    <p class="result" id="verdict" role="status">尚未检测</p>
+    <p class="minor">本页仅检测，不修改路由。点击后浏览器会请求 ipapi.co，对方可见公网 IP。结果仅保留在当前页面中。</p>
+  </section>
+</main>
+</body></html>

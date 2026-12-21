@@ -4,7 +4,6 @@ from collections.abc import Generator
 
 from fastapi import Request
 from sqlalchemy import create_engine, event
-from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from .models import Base

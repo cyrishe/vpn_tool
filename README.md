@@ -1,146 +1,42 @@
-# Regional VPN
+# 经纬 · Regional VPN 0.3
 
-本目录现在包含两个相互独立的部分：
+[本版改动说明](CHANGELOG.md) · [内测手册](docs/internal-test.md) · [发布检查](docs/release.md)
 
-1. 原有的 Tailscale Exit Node 个人测试脚本。
-2. 正在开发的 Regional VPN 产品原型，包括中心控制面和 macOS 客户端。
+目标是用户只装一个客户端。登录后看订阅、选地区、点连接，首次按照系统提示允许 VPN。iOS、Android、Windows、macOS 共用一套账号和选择地区的界面。节点使用 strongSwan，客户端使用系统 IKEv2。新链路无需安装或登录 Tailscale。
 
-产品原型当前只实现控制面闭环，macOS 客户端使用模拟隧道，不会修改本机路由。
-架构和分阶段计划见 [docs/mvp-architecture.md](docs/mvp-architecture.md)。
+**当前可做管理后台和客户端界面内测。** 四端代码已加入。苹果原生连接需要用具备 Personal VPN 权限的开发者账号签名，Android 尚未打包，Windows 仅交叉编译。真实云节点和四端连接仍待联调。请勿向付费用户分发本次内测工具包。
 
-## 产品原型快速启动
+## 本机试用
 
-启动控制面：
+准备 Python 3.11 或更高版本，首次联网安装依赖。在仓库根目录运行
 
 ```bash
-cd service
-uvicorn control_plane.app:app --reload
+./scripts/start-local.sh
 ```
 
-开发环境会创建 SQLite 数据库，并生成以下演示账户：
+1. 打开[管理后台](http://127.0.0.1:8765/admin.html)，输入终端显示的后台管理码，开通一个测试账号的订阅并选择地区。
+2. 打开[用户端](http://127.0.0.1:8765/)，用刚创建的账号登录。没有真实节点时可以查看套餐和测试原网络，连接按钮会禁用。
+3. 参照[内测手册](docs/internal-test.md)接入有管理权的云主机，再验证切换和断开。网页可用于手动设置 IKEv2，签名的原生客户端负责调用系统 VPN。
 
-```text
-邮箱：demo@example.com
-密码：demo-password
-```
+## 项目结构
 
-启动 macOS 客户端：
+| 角色 | 入口 | 职责 |
+| --- | --- | --- |
+| 后端 | [服务](service/README.md) | 订阅与收款记录、地区权限、节点接入与分配、会话、流量 |
+| 地区服务器 | [初始化脚本](service/gateway/bootstrap.sh)和[节点程序](service/gateway/agent.py) | IKEv2 出口、临时授权、统计和到期回收。后端主机也可以接入 |
+| 用户客户端 | [共用界面](service/control_plane/web/index.html)、[Apple](macos/RegionalVPNClient/README.md)、[Android](clients/android)、[Windows](clients/windows) | 账号、原生系统连接、IP 和地区验证 |
+
+## 构建和验证
+
+在安装了 Go、Node.js 20+ 和 Swift 6 的 Mac 上执行
 
 ```bash
-cd macos/RegionalVPNClient
-swift run RegionalVPNClient
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r service/requirements.txt
+./scripts/package-internal.sh
+.venv/bin/python scripts/smoke-kit.py "output/RegionalVPN-0.3-internal-$(uname -m).zip"
 ```
 
-运行测试：
+打包会执行 [verify.sh](scripts/verify.sh)，生成后端、Windows x64 测试端、与构建机同架构的 macOS 预览端和 SHA-256 校验文件。冒烟测试在临时目录重新安装并启动后端两次，需 8765 端口空闲。[四端构建及发布检查](docs/release.md)说明外部测试的额外条件。
 
-```bash
-cd service
-pytest -q
-
-cd ../macos/RegionalVPNClient
-swift test
-```
-
-> 演示账号和 SQLite 自动建表只能用于本地开发，不可用于公网部署。
-
-## 原有 Tailscale 测试
-
-这个目录不实现新的 VPN 协议。它使用 Tailscale 自带的 VPN 客户端和
-Exit Node 功能，只把 Linux 云服务器所需的转发配置封装成可重复执行的脚本。
-
-当前可以先用已有的华南服务器验证链路。连接成功后，客户端公网 IP 应从
-上海本地 IP 变成华南服务器的公网 IP。以后换成上海服务器，步骤完全相同。
-
-## 1. 上传并运行服务器脚本
-
-以下命令在本地电脑执行。把示例中的登录名和服务器地址换成真实值：
-
-```bash
-scp scripts/setup-tailscale-exit-node.sh user@server:/tmp/
-ssh -t user@server 'bash /tmp/setup-tailscale-exit-node.sh'
-```
-
-脚本适用于常见的 Ubuntu、Debian 等 Linux 云服务器，并会：
-
-1. 安装官方 Tailscale 客户端。
-2. 开启 IPv4 和 IPv6 转发。
-3. 设置 `tailscaled` 开机启动。
-4. 登录 Tailscale。
-5. 将服务器声明为 Exit Node。
-
-第一次运行时终端会显示 Tailscale 登录链接。在浏览器打开链接并使用自己的
-Tailscale Personal 账号登录。
-
-如果想先查看脚本准备执行的操作，不修改服务器：
-
-```bash
-ssh -t user@server 'bash /tmp/setup-tailscale-exit-node.sh --dry-run'
-```
-
-## 2. 在 Tailscale 后台批准出口节点
-
-打开：
-
-<https://console.tailscale.com/admin/machines>
-
-找到服务器，然后依次选择：
-
-```text
-Edit route settings
-└── Use as exit node
-```
-
-完成后，服务器应显示 `Exit Node` 标记。建议把服务器命名为容易识别的名称，
-例如 `guangdong-test-exit`，以后上海节点可命名为 `shanghai-exit`。
-
-## 3. 检查服务器
-
-把检查脚本上传到服务器并运行：
-
-```bash
-scp scripts/check-tailscale-exit-node.sh user@server:/tmp/
-ssh user@server 'bash /tmp/check-tailscale-exit-node.sh'
-```
-
-IPv4 forwarding、IPv6 forwarding 和 tailscaled service 都应显示 `[OK]`。
-
-## 4. 发笔记的电脑如何连接
-
-客户端不需要运行本仓库脚本，也不需要安装 OpenVPN、WireGuard 或浏览器插件。
-安装 Tailscale 桌面客户端即可：
-
-<https://tailscale.com/download>
-
-操作步骤：
-
-1. 使用与服务器相同的 Tailscale 账号登录。
-2. 点击 Windows 任务栏或 macOS 菜单栏里的 Tailscale 图标。
-3. 打开 `Exit Nodes`。
-4. 选择 `guangdong-test-exit`。
-5. 浏览器搜索“我的 IP”，确认公网 IP 和地区已经改变。
-6. 完全退出并重新打开小红书或浏览器发布后台。
-7. 发布或测试完成后，在 `Exit Nodes` 中选择 `None`。
-
-Tailscale 是操作系统级 VPN。选择 Exit Node 后，浏览器和桌面应用会共同使用
-该出口，不需要在浏览器中填写代理地址。
-
-## 5. 测试验收
-
-建议记录以下结果：
-
-| 状态 | 预期公网位置 |
-| --- | --- |
-| 未连接 Tailscale Exit Node | 当前上海宽带 |
-| 连接华南测试 Exit Node | 华南服务器 IP 所属地区 |
-| 断开 Exit Node | 恢复上海宽带 |
-
-需要同时检查 IPv4 和 IPv6。云服务商标注的机房地区不一定等于公网 IP 数据库
-显示的地区，因此将来购买上海节点前，最好先取得测试 IP 或先按月购买。
-
-## 常见问题
-
-- 客户端找不到服务器：检查管理后台是否开启 `Use as exit node`。
-- 能看到服务器但无法上网：重新运行服务器检查脚本，确认转发均为 `[OK]`。
-- 速度较慢：可能是云服务器带宽较低，或者连接通过 Tailscale 中继而不是直连。
-- VPN 冲突：连接前关闭 Clash、Surge、公司 VPN 等其他系统级 VPN。
-- 云安全组：首次测试通常不需要新增入站规则；服务器需要能够主动访问互联网。
+原始 [v1 模拟架构](docs/mvp-architecture.md)和旧版 Tailscale 脚本仅保留作历史参考，不进入 0.3 内测包。

@@ -12,18 +12,17 @@ class Settings:
     demo_password: str = "demo-password"
     token_ttl_hours: int = 12
     seed_demo_data: bool = True
+    public_origin: str = ""
+    acme_email: str = ""
 
     @classmethod
-    def from_env(cls) -> "Settings":
+    def from_env(cls) -> Settings:
         environment = os.getenv("VPN_ENVIRONMENT", "development")
         return cls(
-            database_url=os.getenv(
-                "VPN_DATABASE_URL", "sqlite:///./regional_vpn.db"
-            ),
+            database_url=os.getenv("VPN_DATABASE_URL", "sqlite:///./regional_vpn.db"),
             environment=environment,
             demo_email=os.getenv("VPN_DEMO_EMAIL", "demo@example.com"),
             demo_password=os.getenv("VPN_DEMO_PASSWORD", "demo-password"),
             token_ttl_hours=int(os.getenv("VPN_TOKEN_TTL_HOURS", "12")),
             seed_demo_data=environment == "development",
         )
-

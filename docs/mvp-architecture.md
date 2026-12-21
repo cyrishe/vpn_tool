@@ -1,4 +1,6 @@
-# Regional VPN MVP 架构
+# Regional VPN MVP 架构（原型设计）
+
+> 历史 v1 模拟原型。0.3 使用单实例后端、strongSwan 地区出口和四端系统 IKEv2，操作见[内测手册](internal-test.md)。
 
 ## 1. 当前目标
 

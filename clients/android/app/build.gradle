@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' version '8.9.2' }
+
+def origin = providers.gradleProperty("controlOrigin").orNull
+if (!origin || !(origin ==~ /https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?/)) {
+    throw new GradleException("Pass -PcontrolOrigin=https://your-server without a trailing slash")
+}
+android {
+    namespace 'com.regionalvpn.client'
+    compileSdk 35
+    buildFeatures { buildConfig true }
+    defaultConfig {
+        applicationId 'com.regionalvpn.client'
+        minSdk 30
+        targetSdk 35
+        versionCode 3
+        versionName '0.3.0'
+        buildConfigField "String", "CONTROL_ORIGIN", '"' + origin + '"'
+    }
+}

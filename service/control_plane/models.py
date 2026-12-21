@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -266,3 +267,58 @@ class SwitchOperation(Base):
         ),
         Index("ix_switch_operations_device_created", "device_id", "created_at"),
     )
+
+
+class ManagedHost(Base):
+    """Private inventory. No credentials, login URLs or remote command output."""
+
+    __tablename__ = "managed_hosts"
+
+    gateway_id: Mapped[str] = mapped_column(
+        ForeignKey("gateway_nodes.id", ondelete="CASCADE"), primary_key=True
+    )
+    address: Mapped[str] = mapped_column(String(45), unique=True)
+    username: Mapped[str] = mapped_column(String(32))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    cohost: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_selected_at: Mapped[datetime | None] = mapped_column(DateTime)
+    selections: Mapped[int] = mapped_column(Integer, default=0)
+
+    __table_args__ = (CheckConstraint("selections >= 0", name="ck_managed_selections"),)
+
+
+class SubscriptionCharge(Base):
+    """Immutable CNY quote/receipt for this exact subscription and region set."""
+    __tablename__ = "subscription_charges"
+    subscription_id: Mapped[str] = mapped_column(ForeignKey("subscriptions.id"), primary_key=True)
+    amount_fen: Mapped[int] = mapped_column(Integer)
+    paid: Mapped[bool] = mapped_column(Boolean)
+    __table_args__ = (CheckConstraint("amount_fen >= 0"),)
+
+
+class Connection(Base):
+    __tablename__ = "connections"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    subscription_id: Mapped[str] = mapped_column(ForeignKey("subscriptions.id"))
+    gateway_id: Mapped[str] = mapped_column(ForeignKey("gateway_nodes.id"))
+    device: Mapped[str] = mapped_column(String(64))
+    platform: Mapped[str] = mapped_column(String(12))
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    requested_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    connected_at: Mapped[datetime | None] = mapped_column(DateTime)
+    ends_at: Mapped[datetime] = mapped_column(DateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    upload: Mapped[int] = mapped_column(BigInteger, default=0)
+    download: Mapped[int] = mapped_column(BigInteger, default=0)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('pending','connected','closing','closed','failed','expired')"),
+        CheckConstraint("upload >= 0 AND download >= 0"),
+        Index("ix_connections_node_open", "gateway_id", "closed_at"),
+        Index("ix_connections_owner_time", "user_id", "requested_at"),
+    )
+
+    @property
+    def identity(self) -> str:
+        return "rv" + self.id.replace("-", "")

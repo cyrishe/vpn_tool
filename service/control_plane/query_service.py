@@ -35,6 +35,7 @@ def get_authorized_regions(session: Session, user_id: str) -> list[RegionOut]:
         and_(
             GatewayNode.region_id == LogicalRegion.id,
             GatewayNode.status == "ready",
+            GatewayNode.provider == "mock",
             GatewayNode.current_peers < GatewayNode.capacity,
         )
     )
