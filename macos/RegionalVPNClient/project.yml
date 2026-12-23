@@ -9,9 +9,6 @@ settings:
 targetTemplates:
   PersonalClient:
     type: application
-    sources:
-      - Sources/RegionalVPNClientApp
-      - Sources/RegionalVPNClientCore/Console.swift
     entitlements:
       path: Generated/${target_name}.entitlements
       properties:
@@ -20,11 +17,16 @@ targetTemplates:
       path: Generated/${target_name}-Info.plist
       properties:
         CFBundleDisplayName: 经纬
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ControlOrigin: $(CONTROL_ORIGIN)
         UILaunchScreen: {}
 targets:
   RegionalVPNPhone:
     templates: [PersonalClient]
+    sources:
+      - Sources/RegionalVPNClientApp
+      - Sources/RegionalVPNClientCore/Console.swift
     platform: iOS
     deploymentTarget: "17.0"
     settings:
@@ -33,8 +35,19 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
   RegionalVPNMac:
     templates: [PersonalClient]
+    sources:
+      - Sources/RegionalVPNClientApp
+      - Sources/RegionalVPNClientCore/Console.swift
+      - Sources/RegionalVPNClientCore/MacService.swift
+      - Sources/RegionalVPNClientCore/MacSession.swift
+      - Sources/RegionalVPNClientCore/CredentialStore.swift
+      - Sources/RegionalVPNClientCore/DeviceIdentity.swift
     platform: macOS
     deploymentTarget: "14.0"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.regionalvpn.desktop
+        ENABLE_HARDENED_RUNTIME: YES
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG REGIONAL_PRIVATE_TEST"

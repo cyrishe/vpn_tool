@@ -12,8 +12,19 @@ for source in service/control_plane/web/*.js; do node --check "$source"; done
 node --test service/tests/test_probe.cjs
 (
   cd macos/RegionalVPNClient
-  swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macos14.0" -typecheck \
-    Sources/RegionalVPNClientCore/Console.swift Sources/RegionalVPNClientApp/*.swift
+  stage="$(mktemp -d)"
+  trap 'rm -rf "$stage"' EXIT
+  compile_mac() {
+    swiftc "$@" -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macos14.0" \
+      Sources/RegionalVPNClientCore/{Console,MacSession,MacService,DeviceIdentity,CredentialStore}.swift \
+      Sources/RegionalVPNClientApp/*.swift -o "$stage/client"
+  }
+  compile_mac -DDEBUG -DREGIONAL_PRIVATE_TEST
+  compile_mac
+  if strings "$stage/client" | grep -E 'myip\.ipip\.net|--session-stdin|\.mobileconfig' >/dev/null; then
+    echo "正式版包含内测功能" >&2
+    exit 1
+  fi
   swift test
   swift build -c release
 )

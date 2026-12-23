@@ -25,6 +25,42 @@ cat > "$dir/agent.py" <<'PYTHON_NODE'
 __AGENT_SOURCE__
 PYTHON_NODE
 
+# A preinstalled lego v5 binary opts IP nodes into TLS-ALPN on a free TCP 443.
+# Keep existing web servers and their Docker port 80 mappings untouched.
+if [[ "$endpoint" =~ ^[0-9.]+$ && -x "$dir/lego" ]]; then
+  printf '%s\n' "$endpoint" > "$dir/endpoint"
+  printf '%s\n' "$email" > "$dir/contact"
+  cat > "$dir/renew-ip" <<'RENEW'
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /opt/regional-vpn
+ip=$(cat endpoint)
+file="acme/certificates/$ip"
+if ! openssl x509 -in "$file.crt" -checkend 172800 -noout >/dev/null 2>&1; then
+  ./lego run --accept-tos --email "$(cat contact)" --path "$PWD/acme" --tls \
+    --domains "$ip" --profile shortlived --key-type RSA2048 --renew-days 2 --no-bundle
+fi
+openssl x509 -in "$file.crt" -checkend 300 -noout
+openssl verify -verify_ip "$ip" -untrusted "$file.issuer.crt" "$file.crt"
+if [[ "$#" == 0 ]] && cmp -s "$file.crt" /etc/swanctl/x509/regional.pem &&
+   [[ -f /opt/regional-vpn/loaded ]] && cmp -s "$file.crt" /opt/regional-vpn/loaded; then
+  exit 0
+fi
+install -m 0600 "$file.key" /etc/swanctl/private/regional.pem
+# swanctl loads one CA certificate per file, including cross-signed issuers.
+awk '/-----BEGIN CERTIFICATE-----/{n++} n{print > ("/etc/swanctl/x509ca/regional-chain-" n ".pem")}' "$file.issuer.crt"
+install -m 0644 "$file.crt" /etc/swanctl/x509/regional.pem
+if [[ "$#" == 0 ]]; then
+  swanctl --load-creds
+  swanctl --load-conns
+  install -m 0600 "$file.crt" /opt/regional-vpn/loaded
+fi
+RENEW
+  chmod 700 "$dir/renew-ip"
+  "$dir/renew-ip" initial
+  renew_command="$dir/renew-ip"
+else
 # This node owns the private key. Existing web servers can share an ACME webroot.
 set -- --standalone
 if test -d /var/www/regional-acme; then
@@ -52,6 +88,8 @@ fi
 CERTS
 chmod 700 "$dir/certificates"
 "$dir/certificates" initial
+renew_command="$dir/venv/bin/certbot renew -q --cert-name regional-ike --deploy-hook $dir/certificates"
+fi
 mkdir -p /etc/swanctl/conf.d
 grep -Eq '^[[:space:]]*include[[:space:]]+conf.d/\*\.conf' /etc/swanctl/swanctl.conf ||
   echo 'include conf.d/*.conf' >>/etc/swanctl/swanctl.conf
@@ -139,7 +177,7 @@ for task in sync renew; do
     cmd="$dir/venv/bin/python $dir/agent.py --tick"
     every=5s
   else
-    cmd="$dir/venv/bin/certbot renew -q --cert-name regional-ike --deploy-hook $dir/certificates"
+    cmd="$renew_command"
     every=8h
   fi
   cat >"/etc/systemd/system/regional-$task.service" <<UNIT

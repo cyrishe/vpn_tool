@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import secrets
 import threading
+from ipaddress import ip_address
 from pathlib import Path
 from time import monotonic
 
@@ -172,6 +173,23 @@ def mount_operator(app: FastAPI, token: str, key_dir: Path):
         )
         result["connections"] = history(session, user.id, 30)
         return result
+
+    @router.get("/exit")
+    def exit_ip(request: Request, user: CurrentUser):
+        """Report only this authenticated request's public peer, without a GeoIP lookup."""
+        peer = request.client.host if request.client else ""
+        if settings.trusted_proxy and peer == settings.trusted_proxy:
+            # The configured TLS proxy must overwrite this header, never append to it.
+            values = request.headers.getlist("x-real-ip")
+            public = "https://" + request.headers.get("host", "") == settings.public_origin
+            peer = values[0] if public and len(values) == 1 else ""
+        try:
+            addr = ip_address(peer)
+            if addr.is_global and not addr.is_multicast and not addr.is_reserved and "%" not in peer:
+                return {"ip": str(addr)}
+        except ValueError:
+            pass
+        raise APIError(503, "exit_unknown", "当前请求无法确认公网出口。")
 
     @router.post("/connections")
     def connect(payload: Connect, user: CurrentUser, session: DBSession):

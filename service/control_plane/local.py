@@ -36,6 +36,7 @@ def main():
         token_ttl_hours=24,
         seed_demo_data=False,
         public_origin=origin,
+        trusted_proxy=os.getenv("VPN_TRUSTED_PROXY", ""),
         acme_email=os.getenv("VPN_ACME_EMAIL", "")
         if os.getenv("VPN_ACCEPT_ACME_TOS") == "1"
         else "",

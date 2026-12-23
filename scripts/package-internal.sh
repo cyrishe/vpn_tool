@@ -9,27 +9,10 @@ trap 'rm -rf "$stage"' EXIT
 kit="$stage/RegionalVPN-0.3"
 backend="$kit/backend"
 app="$kit/clients/RegionalVPN-Preview.app"
-dest="$app/Contents/MacOS"
-mkdir -p "$dest" "$backend/service/control_plane/web" "$backend/service/gateway" "$backend/scripts"
-cp macos/RegionalVPNClient/.build/release/RegionalVPNClient "$dest/"
-cat > "$app/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>RegionalVPNClient</string>
-<key>CFBundleIdentifier</key><string>com.regionalvpn.client</string>
-<key>CFBundleName</key><string>Regional VPN</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.3.0</string>
-<key>CFBundleVersion</key><string>3</string>
-<key>LSMinimumSystemVersion</key><string>14.0</string>
-<key>NSHighResolutionCapable</key><true/>
-<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
-</dict></plist>
-PLIST
-plutil -lint "$app/Contents/Info.plist"
-codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+mkdir -p "$kit/clients" "$backend/service/control_plane/web" "$backend/service/gateway" "$backend/scripts"
+./scripts/build-macos.sh
+ditto -x -k "output/RegionalVPN-Native-$(uname -m).zip" "$stage/mac"
+mv "$stage/mac/RegionalVPN-Native.app" "$app"
 cp scripts/start-local.sh "$backend/scripts/"
 cp service/requirements-runtime.txt "$backend/service/"
 cp service/control_plane/{__init__,accounts,auth,config,connections,database,errors,factory,local,locations,models,operator_api,provision,query_service,schemas,security,time_utils}.py "$backend/service/control_plane/"

@@ -32,6 +32,13 @@ public struct TunnelMessage: Decodable, Sendable {
     public let username: String?
     public let password: String?
 
+    public init(action: String, server: String? = nil, username: String? = nil, password: String? = nil) {
+        self.action = action
+        self.server = server
+        self.username = username
+        self.password = password
+    }
+
     public var valid: Bool {
         if action == "disconnect" { return true }
         guard action == "connect", let server, let username, let password else { return false }

@@ -9,7 +9,7 @@
 | 系统 | 构建方式 | 本次状态 |
 | --- | --- | --- |
 | iOS 17+ | 在 macos/RegionalVPNClient 运行 xcodegen generate，选择 RegionalVPNPhone | 共享 Swift 源码与工程描述，待 Xcode 构建、签名和真机授权测试 |
-| macOS 14+ | 同一工程选择 RegionalVPNMac | 原生代码已做 macOS 类型检查。内测包为本地界面预览，未开通原生 VPN 权限 |
+| macOS 14+ | 同一工程选择 RegionalVPNMac | 已编译 SwiftUI 内测包，Debug 和 Release 已做命令行编译检查。待 [签名、授权和实机验证](../macos/RegionalVPNClient/README.md) |
 | Android 11+ | clients/android 下使用 JDK 17、Android SDK 35、Gradle 8.11.1 构建 | 已有系统 VPN 接入源码，尚未构建实机 APK |
 | Windows x64 | 从仓库根目录执行脚本，生成 output/RegionalVPN.exe | 已交叉编译，未做 Windows 实机拨号与签名 |
 

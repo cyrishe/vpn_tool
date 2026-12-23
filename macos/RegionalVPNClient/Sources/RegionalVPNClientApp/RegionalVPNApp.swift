@@ -1,3 +1,4 @@
+#if os(iOS)
 #if SWIFT_PACKAGE
 import RegionalVPNClientCore
 #endif
@@ -7,18 +8,7 @@ import WebKit
 @main
 struct RegionalVPNApp: App {
     var body: some Scene {
-        #if os(macOS)
-        Window("经纬 · Regional VPN", id: "control") {
-            ClientWindow()
-                .frame(minWidth: 460, minHeight: 550)
-                .onAppear {
-                    NSApp.setActivationPolicy(.regular)
-                    NSApp.activate(ignoringOtherApps: true)
-                }
-        }.defaultSize(width: 1000, height: 840)
-        #else
         WindowGroup { ClientWindow() }
-        #endif
     }
 }
 
@@ -39,23 +29,14 @@ private struct ClientWindow: View {
     }
 }
 
-#if os(macOS)
-private typealias PlatformView = NSViewRepresentable
-#else
 private typealias PlatformView = UIViewRepresentable
-#endif
 
 private struct ClientView: PlatformView {
     let onFailure: () -> Void
 
     func makeCoordinator() -> Navigation { Navigation(onFailure: onFailure) }
-    #if os(macOS)
-    func makeNSView(context: Context) -> WKWebView { create(context) }
-    func updateNSView(_ view: WKWebView, context: Context) {}
-    #else
     func makeUIView(context: Context) -> WKWebView { create(context) }
     func updateUIView(_ view: WKWebView, context: Context) {}
-    #endif
 
     private func create(_ context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -115,3 +96,4 @@ private struct ClientView: PlatformView {
         }
     }
 }
+#endif

@@ -237,6 +237,23 @@ def me(local, auth):
     return response.json()
 
 
+def test_exit_ignores_spoofed_proxy_headers(local):
+    assert account(local).is_success
+    headers = {"Host": "vpn.example.org", "X-Real-IP": "8.8.8.8"}
+    assert local.get("/v2/exit", headers=headers).status_code == 401
+    headers.update(login(local))
+    assert local.get("/v2/exit", headers=headers).status_code == 503
+    object.__setattr__(local.app.state.settings, "trusted_proxy", "127.0.0.1")
+    response = local.get("/v2/exit", headers=headers)
+    assert response.is_success and response.json() == {"ip": "8.8.8.8"}
+    assert response.headers["cache-control"] == "no-store"
+    for value in ("", "8.8.8.8, 1.1.1.1", "10.0.0.1", "127.0.0.1", "ff02::1"):
+        headers["X-Real-IP"] = value
+        assert local.get("/v2/exit", headers=headers).status_code == 503
+    headers.update({"Host": "127.0.0.1:8765", "X-Real-IP": "8.8.8.8"})
+    assert local.get("/v2/exit", headers=headers).status_code == 503
+
+
 def test_real_roles_and_usage(local, tmp_path):
     node = enroll(local).json()["id"]
     assert account(local).is_success

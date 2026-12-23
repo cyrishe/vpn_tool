@@ -14,6 +14,7 @@ class Settings:
     seed_demo_data: bool = True
     public_origin: str = ""
     acme_email: str = ""
+    trusted_proxy: str = ""
 
     @classmethod
     def from_env(cls) -> Settings:

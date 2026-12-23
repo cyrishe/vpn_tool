@@ -2,9 +2,16 @@
 
 [本版改动说明](CHANGELOG.md) · [内测手册](docs/internal-test.md) · [发布检查](docs/release.md)
 
-目标是用户只装一个客户端。登录后看订阅、选地区、点连接，首次按照系统提示允许 VPN。iOS、Android、Windows、macOS 共用一套账号和选择地区的界面。节点使用 strongSwan，客户端使用系统 IKEv2。新链路无需安装或登录 Tailscale。
+目标是用户只装一个客户端。登录后看订阅、选地区、点连接，首次按照系统提示允许 VPN。iOS、Android、Windows、macOS 使用同一套账号和地区权限。节点使用 strongSwan，客户端使用系统 IKEv2。新链路无需安装或登录 Tailscale。
 
 **当前可做管理后台和客户端界面内测。** 四端代码已加入。苹果原生连接需要用具备 Personal VPN 权限的开发者账号签名，Android 尚未打包，Windows 仅交叉编译。真实云节点和四端连接仍待联调。请勿向付费用户分发本次内测工具包。
+
+## 换一台 Mac 继续开发
+
+1. 拉取 `master`，按下方「构建和验证」准备依赖，运行 `./scripts/verify.sh`。仅查看客户端可用 Swift 6 执行 `./scripts/build-macos.sh`。
+2. 在新机器上选择本地后端和新建的测试账号，或单独恢复获准的私有通道。广东测试账号有时限，SSH 密钥、登录会话、启动器和签名证书均不随 Git 同步。
+3. 目前已核对广东节点的连接记录、订阅和流量。手动连接时曾出现隧道出口与普通请求出口不同的情况，复测时需分别检查其他 VPN、系统代理和浏览器出口。
+4. 下一步是用完整 Xcode 和付费开发者团队测试 [Mac 原生授权及一键连接](macos/RegionalVPNClient/README.md)。在 `macos/RegionalVPNClient` 运行 `xcodegen generate` 重新生成工程。当前仍使用私有通道，公网用户接口未启用，独立安装验收待完成。
 
 ## 本机试用
 
@@ -17,6 +24,8 @@
 1. 打开[管理后台](http://127.0.0.1:8765/admin.html)，输入终端显示的后台管理码，开通一个测试账号的订阅并选择地区。
 2. 打开[用户端](http://127.0.0.1:8765/)，用刚创建的账号登录。没有真实节点时可以查看套餐和测试原网络，连接按钮会禁用。
 3. 参照[内测手册](docs/internal-test.md)接入有管理权的云主机，再验证切换和断开。网页可用于手动设置 IKEv2，签名的原生客户端负责调用系统 VPN。
+
+Mac 可运行 `./scripts/build-macos.sh` 单独打包原生内测版。解压后打开 RegionalVPN-Native.app，即可使用测试账号登录。参阅 [Mac 签名与私有联调](macos/RegionalVPNClient/README.md)。
 
 ## 项目结构
 
