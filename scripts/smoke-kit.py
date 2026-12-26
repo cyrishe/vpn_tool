@@ -64,7 +64,10 @@ with tempfile.TemporaryDirectory() as temp:
         p.suffix in {".key", ".pem", ".db", ".pyc", ".sqlite"} or "tailscale" in p.name.lower()
         for p in kit.rglob("*")
     )
-    assert (kit / "clients/RegionalVPN.exe").read_bytes()[:2] == b"MZ"
+    for name in ("RegionalVPN.exe", "RegionalVPN-arm64.exe"):
+        assert (kit / "clients" / name).read_bytes()[:2] == b"MZ"
+    for guide in ("README.md", "clients.md", "release.md", "macos.md", "windows-cloud-test.md"):
+        assert (kit / guide).is_file(), guide
     subprocess.run(
         ["codesign", "--verify", "--strict", kit / "clients/RegionalVPN-Preview.app"],
         check=True,

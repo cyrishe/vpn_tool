@@ -29,3 +29,8 @@ node --test service/tests/test_probe.cjs
   swift build -c release
 )
 ./scripts/build-windows.sh
+if [[ -n "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" ]]; then
+  ./scripts/build-android.sh
+else
+  echo '未设置 ANDROID_HOME，跳过 Android 检查。'
+fi

@@ -185,6 +185,16 @@ class Coordinator:
             .with_for_update()
         )
         if not node:
+            if payload.platform == "windows" and db.scalar(
+                candidates().where(
+                    GatewayNode.region_id == region.id,
+                    GatewayNode.endpoint == ManagedHost.address,
+                ).limit(1)
+            ):
+                raise APIError(
+                    503, "domain_required",
+                    "当前空闲节点仅支持 IP 证书，Windows 需要带域名证书的节点。请稍后再试或选择其他地区。",
+                )
             raise APIError(503, "no_capacity", "暂无健康且有空位的节点。")
         host = db.get(ManagedHost, node.id)
         node.current_peers += 1

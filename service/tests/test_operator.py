@@ -373,9 +373,17 @@ def test_windows_requires_dns_and_full_pool_is_hidden(local):
     auth = login(local)
     result = local.get("/v2/me?platform=windows", headers=auth)
     assert not any(region["available"] for region in result.json()["regions"])
+    reasons = {r["province"]: r.get("unavailable_reason") for r in result.json()["regions"]}
+    assert reasons == {"SH": "domain_required", "GD": None}
+    phone = local.get("/v2/me?platform=android", headers=auth).json()
+    assert [r["province"] for r in phone["regions"] if r["available"]] == ["SH"]
+    assert all("unavailable_reason" not in r for r in phone["regions"])
     payload = {"platform": "windows", "device": "test-win-desktop", "province": "SH"}
-    assert local.post("/v2/connections", json=payload, headers=auth).status_code == 503
+    denied = local.post("/v2/connections", json=payload, headers=auth)
+    assert denied.status_code == 503 and denied.json()["error"]["code"] == "domain_required"
     enroll(local, address="1.1.1.1", domain="sh.example.org", capacity=1)
+    ready = local.get("/v2/me?platform=windows", headers=auth).json()
+    assert any(r["available"] and "unavailable_reason" not in r for r in ready["regions"])
     cred = local.post("/v2/connections", json=payload, headers=auth).json()
     assert cred["server"] == "sh.example.org"
     assert not any(

@@ -171,6 +171,15 @@ def mount_operator(app: FastAPI, token: str, key_dir: Path):
         result = membership(
             session, user, {n.region_id for n in session.scalars(candidates(platform))}
         )
+        if platform == "windows" and result["active"]:
+            # Do not report a certificate problem for a region with no free healthy nodes.
+            ip_only = set(session.scalars(
+                candidates().where(GatewayNode.endpoint == ManagedHost.address)
+                .with_only_columns(GatewayNode.cloud_region)
+            ))
+            for region in result["regions"]:
+                if not region["available"] and region["province"] in ip_only:
+                    region["unavailable_reason"] = "domain_required"
         result["connections"] = history(session, user.id, 30)
         return result
 

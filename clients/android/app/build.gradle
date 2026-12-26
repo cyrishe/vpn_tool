@@ -1,19 +1,41 @@
 plugins { id 'com.android.application' version '8.9.2' }
 
-def origin = providers.gradleProperty("controlOrigin").orNull
-if (!origin || !(origin ==~ /https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?/)) {
-    throw new GradleException("Pass -PcontrolOrigin=https://your-server without a trailing slash")
+// Only the debug variant may use a private USB tunnel. Never ship a user-editable API host.
+def local = "http://127.0.0.1:8765"
+def origin = providers.gradleProperty("controlOrigin").getOrElse(local)
+def uri = new URI(origin)
+if (origin != local && (!(origin ==~ /https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?(\/vpn\/client)?/) ||
+        !uri.host || uri.port == 0 || uri.port > 65535)) {
+    throw new GradleException("Use -PcontrolOrigin=https://your-server or https://your-server/vpn/client")
 }
 android {
     namespace 'com.regionalvpn.client'
     compileSdk 35
     buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
     defaultConfig {
         applicationId 'com.regionalvpn.client'
         minSdk 30
         targetSdk 35
-        versionCode 3
-        versionName '0.3.0'
+        versionCode 4
+        versionName '0.4.0'
         buildConfigField "String", "CONTROL_ORIGIN", '"' + origin + '"'
     }
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-internal"
+        }
+    }
 }
+def checkReleaseOrigin = tasks.register('checkReleaseOrigin') {
+    doLast {
+        if (origin == local || uri.host.equalsIgnoreCase("localhost") || uri.host.startsWith("127.")) {
+            throw new GradleException("Release requires -PcontrolOrigin=https://your-server")
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn checkReleaseOrigin }

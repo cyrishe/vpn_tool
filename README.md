@@ -1,17 +1,21 @@
 # 经纬 · Regional VPN 0.3
 
-[本版改动说明](CHANGELOG.md) · [内测手册](docs/internal-test.md) · [发布检查](docs/release.md)
+[本版改动说明](CHANGELOG.md) · [测试进展与发布检查](docs/release.md) · [双端使用指南](docs/clients.md) · [管理员内测手册](docs/internal-test.md)
 
 目标是用户只装一个客户端。登录后看订阅、选地区、点连接，首次按照系统提示允许 VPN。iOS、Android、Windows、macOS 使用同一套账号和地区权限。节点使用 strongSwan，客户端使用系统 IKEv2。新链路无需安装或登录 Tailscale。
 
-**当前可做管理后台和客户端界面内测。** 四端代码已加入。苹果原生连接需要用具备 Personal VPN 权限的开发者账号签名，Android 尚未打包，Windows 仅交叉编译。真实云节点和四端连接仍待联调。请勿向付费用户分发本次内测工具包。
+**优先内测 Windows 10 / 11 和 Android 11 及以上。** 两端已有原生界面，默认包可点「离线体验」，无需账号。准备好 Go、JDK 17 和 Android SDK 35 后执行 `./scripts/package-clients.sh` 生成 `output/RegionalVPN-Clients.zip`。详见[安装、联调和验收](docs/clients.md)。
+
+**截至 2026 年 12 月 26 日，项目处于受控内测。** 同一台成都 Windows Server 2022 云机完成两轮[上海节点连接与断开恢复](docs/windows-cloud-test.md)。Android 15 模拟器已通过登录、选区和取消授权回收测试。Windows 10 / 11 普通用户桌面与 Android 真机仍待验收。
+
+公网用户接口尚未启用。默认包只连接设备本地服务。Windows 需要有域名证书的地区节点，苹果原生连接需要具备 Personal VPN 权限的签名。源码仓库不包含安装包、云主机密码或测试密钥。请勿向付费用户分发内测工具包。
 
 ## 换一台 Mac 继续开发
 
 1. 拉取 `master`，按下方「构建和验证」准备依赖，运行 `./scripts/verify.sh`。仅查看客户端可用 Swift 6 执行 `./scripts/build-macos.sh`。
 2. 在新机器上选择本地后端和新建的测试账号，或单独恢复获准的私有通道。广东测试账号有时限，SSH 密钥、登录会话、启动器和签名证书均不随 Git 同步。
 3. 目前已核对广东节点的连接记录、订阅和流量。手动连接时曾出现隧道出口与普通请求出口不同的情况，复测时需分别检查其他 VPN、系统代理和浏览器出口。
-4. 下一步是用完整 Xcode 和付费开发者团队测试 [Mac 原生授权及一键连接](macos/RegionalVPNClient/README.md)。在 `macos/RegionalVPNClient` 运行 `xcodegen generate` 重新生成工程。当前仍使用私有通道，公网用户接口未启用，独立安装验收待完成。
+4. Windows 和 Android 优先按[双端内测指南](docs/clients.md)联调。继续 [Mac 原生授权及一键连接](macos/RegionalVPNClient/README.md)时，在 `macos/RegionalVPNClient` 运行 `xcodegen generate` 重新生成工程。
 
 ## 本机试用
 
@@ -46,6 +50,6 @@ python3.13 -m venv .venv
 .venv/bin/python scripts/smoke-kit.py "output/RegionalVPN-0.3-internal-$(uname -m).zip"
 ```
 
-打包会执行 [verify.sh](scripts/verify.sh)，生成后端、Windows x64 测试端、与构建机同架构的 macOS 预览端和 SHA-256 校验文件。冒烟测试在临时目录重新安装并启动后端两次，需 8765 端口空闲。[四端构建及发布检查](docs/release.md)说明外部测试的额外条件。
+打包会执行 [verify.sh](scripts/verify.sh)，生成后端、Windows x64 和 ARM64 测试端、与构建机同架构的 macOS 预览端和 SHA-256 校验文件。设置了 ANDROID_HOME 或 ANDROID_SDK_ROOT 时也会测试和打包 Android。冒烟测试在临时目录重新安装并启动后端两次，需 8765 端口空闲。[四端构建及发布检查](docs/release.md)说明外部测试的额外条件。
 
 原始 [v1 模拟架构](docs/mvp-architecture.md)和旧版 Tailscale 脚本仅保留作历史参考，不进入 0.3 内测包。

@@ -30,3 +30,10 @@ clients/android/*/build/
 clients/android/local.properties
 macos/RegionalVPNClient/Generated/
 macos/RegionalVPNClient/*.xcodeproj/
+
+# Android build reports, IDE files and local signing material
+clients/android/build/
+clients/android/.idea/
+clients/android/**/*.iml
+*.jks
+*.keystore
