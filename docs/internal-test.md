@@ -4,6 +4,8 @@
 
 ## 先试账号和页面
 
+浏览器助手可单独试用，解压 `clients/RegionalVPN-chromium.zip` 或 `clients/RegionalVPN-firefox.zip`，按[浏览器安装说明](browser.md)加载。默认不含代理节点。Android 调试包与软件模拟环境的区别见[兼容性说明](android-compatibility.md)。
+
 1. Mac 解压后打开 `backend/Start.command`。源码目录可运行 `./scripts/start-local.sh`。要求 Python 3.11+ 和 venv，首次安装依赖需联网。终端会显示本次后台管理码，关闭服务后自动生成的码失效。
 2. [管理后台](http://127.0.0.1:8765/admin.html) → 用户订阅 → 开通订阅。输入邮箱、至少 10 位的初始登录密码、到期时间和地区。可先用金额 0 免费测试。并发上限按同时占用的连接计。收费套餐需管理员核实收款并勾选已收款，系统没有自动扣款或支付回调。
 3. 打开[客户端](http://127.0.0.1:8765/)或 `clients/RegionalVPN-Preview.app`，用刚才的账号登录。检查起止时间、地区、可用状态和历史记录。后台无内置测试账号或模拟节点。

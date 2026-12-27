@@ -1,5 +1,6 @@
 """Exercise the archived backend from an empty home, without provisioning a server."""
 
+import hashlib
 import json
 import os
 import secrets
@@ -13,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
+from zipfile import ZipFile
 
 archive = Path(sys.argv[1]).resolve()
 base = "http://127.0.0.1:8765"
@@ -66,7 +68,22 @@ with tempfile.TemporaryDirectory() as temp:
     )
     for name in ("RegionalVPN.exe", "RegionalVPN-arm64.exe"):
         assert (kit / "clients" / name).read_bytes()[:2] == b"MZ"
-    for guide in ("README.md", "clients.md", "release.md", "macos.md", "windows-cloud-test.md"):
+    for browser in ("chromium", "firefox"):
+        package = kit / "clients" / f"RegionalVPN-{browser}.zip"
+        checksum = package.with_suffix(".zip.sha256").read_text().split()[0]
+        assert hashlib.sha256(package.read_bytes()).hexdigest() == checksum
+        with ZipFile(package) as extension:
+            assert extension.testzip() is None
+            assert set(extension.namelist()) == {
+                "manifest.json", "icon16.png", "icon32.png", "icon48.png", "icon128.png",
+                "popup.html", "popup.js", "popup.css", "core.js", "worker.js", "defaults.js",
+            }
+            manifest = json.loads(extension.read("manifest.json"))
+            assert set(manifest["permissions"]) == {"storage", "proxy"}
+            assert manifest["host_permissions"] == ["https://myip.ipip.net/*"]
+            assert extension.read("defaults.js").strip() == b"const DEFAULTS = [];"
+    for guide in ("README.md", "clients.md", "release.md", "macos.md", "windows-cloud-test.md",
+                  "android-compatibility.md", "browser.md"):
         assert (kit / guide).is_file(), guide
     subprocess.run(
         ["codesign", "--verify", "--strict", kit / "clients/RegionalVPN-Preview.app"],

@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ./scripts/verify.sh
+./scripts/build-browser.sh
 mkdir -p output
 stage="$(mktemp -d "$PWD/output/stage.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
@@ -19,11 +20,12 @@ cp service/control_plane/{__init__,accounts,auth,config,connections,database,err
 cp service/gateway/{__init__.py,bootstrap.sh,agent.py} "$backend/service/gateway/"
 cp service/control_plane/web/{*.html,*.js,*.svg,*.css} "$backend/service/control_plane/web/"
 cp output/RegionalVPN{,-arm64}.exe "$kit/clients/"
+cp output/RegionalVPN-{chromium,firefox}.zip{,.sha256} "$kit/clients/"
 if [[ -n "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" ]]; then
   cp output/RegionalVPN-Android.apk "$kit/clients/"
 fi
 cp docs/internal-test.md "$kit/README.md"
-cp docs/windows-cloud-test.md "$kit/"
+cp docs/{windows-cloud-test,browser,android-compatibility}.md "$kit/"
 # Keep relative documentation links valid in the flat, offline test kit.
 for guide in release clients; do
   sed 's|\.\./macos/RegionalVPNClient/README\.md|macos.md|g' "docs/$guide.md" > "$kit/$guide.md"

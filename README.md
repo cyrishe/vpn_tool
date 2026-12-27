@@ -6,7 +6,9 @@
 
 **优先内测 Windows 10 / 11 和 Android 11 及以上。** 两端已有原生界面，默认包可点「离线体验」，无需账号。准备好 Go、JDK 17 和 Android SDK 35 后执行 `./scripts/package-clients.sh` 生成 `output/RegionalVPN-Clients.zip`。详见[安装、联调和验收](docs/clients.md)。
 
-**截至 2026 年 12 月 26 日，项目处于受控内测。** 同一台成都 Windows Server 2022 云机完成两轮[上海节点连接与断开恢复](docs/windows-cloud-test.md)。Android 15 模拟器已通过登录、选区和取消授权回收测试。Windows 10 / 11 普通用户桌面与 Android 真机仍待验收。
+[浏览器助手](docs/browser.md)可独立记录和对比浏览器公网 IPv4 与归属地。另配可信的 HTTPS 正向代理，才能在浏览器内切换出口。运行 `./scripts/build-browser.sh` 生成 Chromium 和 Firefox 两个内测包。
+
+**截至 2026 年 12 月 28 日，项目处于受控内测。** 同一台成都 Windows Server 2022 云机完成两轮[上海节点连接与断开恢复](docs/windows-cloud-test.md)。[Android 兼容性测试](docs/android-compatibility.md)在 API 30 至 37 的软件模拟中通过 16 项检查。Android 11、13、15 完整模拟器分别通过登录、选区和取消授权回收测试。Android 13 另测了授权中断和断网恢复。Windows 10 / 11 普通用户桌面与 Android 真机仍待验收。
 
 公网用户接口尚未启用。默认包只连接设备本地服务。Windows 需要有域名证书的地区节点，苹果原生连接需要具备 Personal VPN 权限的签名。源码仓库不包含安装包、云主机密码或测试密钥。请勿向付费用户分发内测工具包。
 
@@ -50,6 +52,6 @@ python3.13 -m venv .venv
 .venv/bin/python scripts/smoke-kit.py "output/RegionalVPN-0.3-internal-$(uname -m).zip"
 ```
 
-打包会执行 [verify.sh](scripts/verify.sh)，生成后端、Windows x64 和 ARM64 测试端、与构建机同架构的 macOS 预览端和 SHA-256 校验文件。设置了 ANDROID_HOME 或 ANDROID_SDK_ROOT 时也会测试和打包 Android。冒烟测试在临时目录重新安装并启动后端两次，需 8765 端口空闲。[四端构建及发布检查](docs/release.md)说明外部测试的额外条件。
+打包会执行 [verify.sh](scripts/verify.sh)，生成后端、Chromium 和 Firefox 扩展、Windows x64 和 ARM64 测试端、与构建机同架构的 macOS 预览端和 SHA-256 校验文件。设置了 ANDROID_HOME 或 ANDROID_SDK_ROOT 时也会测试和打包 Android。冒烟测试在临时目录重新安装并启动后端两次，需 8765 端口空闲。[四端构建及发布检查](docs/release.md)说明外部测试的额外条件。
 
 原始 [v1 模拟架构](docs/mvp-architecture.md)和旧版 Tailscale 脚本仅保留作历史参考，不进入 0.3 内测包。

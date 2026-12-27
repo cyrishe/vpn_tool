@@ -1,12 +1,19 @@
 package com.regionalvpn.client;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.regex.Pattern;
 
 final class Rules {
     static final String LOOPBACK = "http://127.0.0.1:8765";
     private static final Pattern DOMAIN = Pattern.compile(
         "(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}");
+
+    // The service serializes UTC as +00:00. Older Android Instant parsers
+    // may accept only Z. Require an explicit offset for every service time.
+    static Instant timestamp(String value) {
+        return OffsetDateTime.parse(value).toInstant();
+    }
 
     static boolean validId(String id) {
         return id.matches("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}");

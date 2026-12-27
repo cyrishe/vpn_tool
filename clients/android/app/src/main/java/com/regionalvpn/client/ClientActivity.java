@@ -7,6 +7,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -22,7 +23,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -280,6 +280,8 @@ public final class ClientActivity extends Activity implements ClientModel.Screen
         add(panel, button("登录", true, GREEN, WHITE, submit), 16);
         if (BuildConfig.DEBUG && !model.occupied())
             add(panel, button("离线体验", true, PALE, GREEN, model::preview), 10);
+        add(content, text(model.supported ? "设备检查通过 · 系统提供 IKEv2 接口" :
+                "未检测到系统 IKEv2 接口，可查看订阅，暂不能连接。", 13, HINT, false), 14);
         if (UserApi.LOCAL) add(content, text("内测包需连接本机调试通道。请只使用测试账号。", 13, HINT, false), 16);
     }
 
@@ -402,6 +404,8 @@ public final class ClientActivity extends Activity implements ClientModel.Screen
         pair(plan, "到期时间", date(user, "ends_at"));
         pair(plan, "同时在线上限", user.optInt("max_devices") + " 台");
         pair(plan, "累计流量", traffic(user));
+        pair(plan, "设备系统", "Android API " + Build.VERSION.SDK_INT);
+        pair(plan, "系统 IKEv2", model.supported ? "可用，连接需授权" : "未检测到");
         LinearLayout regions = card();
         add(regions, text("已开通地区", 17, INK, true), 0);
         JSONArray list = user.optJSONArray("regions");
@@ -415,7 +419,7 @@ public final class ClientActivity extends Activity implements ClientModel.Screen
     }
 
     private static String date(JSONObject obj, String key) {
-        try { return DATE.format(Instant.parse(obj.getString(key)).atZone(ZoneId.systemDefault())); }
+        try { return DATE.format(Rules.timestamp(obj.getString(key)).atZone(ZoneId.systemDefault())); }
         catch (Exception ignored) { return "—"; }
     }
     private static String traffic(JSONObject obj) {

@@ -14,6 +14,13 @@ public final class RulesTest {
     }
 
     public static void main(String[] args) {
+        assert now.equals(Rules.timestamp("2026-01-01T00:00:00Z"));
+        assert now.equals(Rules.timestamp("2026-01-01T08:00:00+08:00"));
+        assert now.plusNanos(123456000).equals(Rules.timestamp("2026-01-01T00:00:00.123456+00:00"));
+        try {
+            Rules.timestamp("2026-01-01T00:00:00");
+            throw new AssertionError("missing zone");
+        } catch (java.time.format.DateTimeParseException expected) { }
         assert valid("gd.example.org");
         assert valid(address);
         for (String bad : new String[]{"192.0.2.19", "localhost", "a..example", "-a.example",

@@ -43,7 +43,7 @@ final class ClientModel {
     private final ConnectivityManager networks;
     private final String device;
     private Screen screen;
-    private String token = "", id = "", started = "";
+    private String token = "", id = "", started = "", retryClose = "";
     private boolean pendingConsent, autoAfter, reading;
     private Instant consentExpiry;
     private int generation;
@@ -178,7 +178,7 @@ final class ClientModel {
         if (own != null) {
             own.getString("province");
             own.getString("status");
-            end = Instant.parse(own.getString("ends_at"));
+            end = Rules.timestamp(own.getString("ends_at"));
         }
         if (stale) message = "";
         stale = false;
@@ -188,17 +188,25 @@ final class ClientModel {
         if (own == null) {
             if (occupied()) {
                 if (!stop()) message = "请在系统设置中确认经纬已断开。";
+                else if (id.equals(retryClose) && !retryClose.isEmpty())
+                    message = "已断开连接，设备名额已释放。";
                 resetProbe();
             }
-            id = "";
+            id = retryClose = "";
             selectInitial();
             return;
         }
         id = own.getString("id");
         selection = own.getString("province");
+        if (!id.equals(retryClose)) retryClose = "";
         if ("closing".equals(own.optString("status"))) {
             stop();
             resetProbe();
+            return;
+        }
+        // An interrupted close is not an expired subscription or an active tunnel.
+        if (id.equals(retryClose)) {
+            disconnect("");
             return;
         }
         if (!id.equals(started) || !prefs.getBoolean("requested", false) || !end.isAfter(Instant.now())) {
@@ -256,7 +264,7 @@ final class ClientModel {
         if (stale) return "请刷新后再连接。";
         if (account == null || !account.optBoolean("active")) return "订阅未生效，请联系管理员。";
         try {
-            if (!Instant.parse(account.getString("ends_at")).isAfter(Instant.now())) return "订阅已到期，请联系管理员。";
+            if (!Rules.timestamp(account.getString("ends_at")).isAfter(Instant.now())) return "订阅已到期，请联系管理员。";
         } catch (Exception ignored) { return "请刷新订阅信息。"; }
         JSONArray records = account.optJSONArray("connections");
         int used = 0;
@@ -292,7 +300,7 @@ final class ClientModel {
             try {
                 String user = data.getString("username"), password = data.getString("password");
                 String server = data.getString("server");
-                consentExpiry = Instant.parse(data.getString("ends_at"));
+                consentExpiry = Rules.timestamp(data.getString("ends_at"));
                 Instant deadline = Instant.now().plusSeconds(150);
                 if (consentExpiry.isAfter(deadline)) consentExpiry = deadline;
                 if (screen == null || !Rules.lease(id, data.getString("address"), server, user, password,
@@ -359,7 +367,12 @@ final class ClientModel {
         resetProbe();
         if (!Rules.validId(lease)) { refresh(false); return; }
         run("正在释放连接", () -> { api.close(key, lease); return true; }, ok -> refresh(false),
-            e -> { stale = true; message = "尚未释放设备名额，请检查网络并重试。"; redraw(); });
+            e -> {
+                retryClose = lease;
+                stale = true;
+                message = "暂时无法确认名额已释放，网络恢复后会自动重试。";
+                redraw();
+            });
     }
 
     void logout() {
@@ -382,7 +395,7 @@ final class ClientModel {
     private void clear(String warning) {
         message = stop() ? warning : "请在系统设置中确认经纬已断开。";
         vault.clear();
-        id = token = action = selection = "";
+        id = token = action = selection = retryClose = "";
         autoCheck = confirmed = stale = pendingConsent = false;
         account = current = null;
         resetProbe();

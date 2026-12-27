@@ -8,8 +8,8 @@ fi
 for script in scripts/*.sh service/gateway/bootstrap.sh; do bash -n "$script"; done
 .venv/bin/python -m pip check
 .venv/bin/python -m pytest -q service/tests
-for source in service/control_plane/web/*.js; do node --check "$source"; done
-node --test service/tests/test_probe.cjs
+for source in service/control_plane/web/*.js clients/browser/*.js clients/browser/*.cjs scripts/browser-build.cjs; do node --check "$source"; done
+node --test service/tests/test_probe.cjs clients/browser/*.test.cjs
 (
   cd macos/RegionalVPNClient
   stage="$(mktemp -d)"

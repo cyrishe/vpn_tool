@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>经纬 · 浏览器助手</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header><img src="icon48.png" width="30" height="30" alt=""><strong>经纬</strong><span>浏览器助手</span><button id="manage">管理节点</button></header>
+<main id="home">
+<section class="hero">
+<svg viewBox="0 0 160 160" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2" transform="rotate(-22 80 80)"><circle cx="80" cy="80" r="72"/><ellipse cx="80" cy="80" rx="43" ry="72"/><path d="M80 8v144M8 80h144M20 40q60 25 120 0M20 120q60-25 120 0"/></g><path d="M8 99q77-91 136-46" stroke="#a6ffdf" stroke-width="2" fill="none" stroke-dasharray="3 4"/><circle cx="41" cy="66" r="5" fill="#9df6ca"/></svg>
+<div class="top"><span id="mode">浏览器出口</span><time id="stamp"></time></div>
+<h1 id="ip">尚未检测</h1><div id="place">点下方按钮查看公网 IPv4 和地区</div>
+<div class="baseline"><span>初始 IP</span><b id="before">未记录</b><button id="reset" hidden>清除</button></div>
+<div id="beforePlace" hidden></div>
+</section>
+<div class="row pair"><button id="mark">记录初始 IP</button><button class="primary" id="check">检测当前 IP</button></div>
+<section class="box">
+<div class="row"><h2>浏览器代理</h2><span class="tag" id="status">未启用</span></div>
+<p id="hint"></p>
+<select aria-label="选择地区节点" id="node" hidden></select>
+<button class="wide" id="switch" disabled>添加节点</button>
+</section>
+</main>
+<main id="settings" hidden>
+<section class="box">
+<h2>我的节点</h2><div id="saved"></div>
+<form id="form">
+<label>节点名称<input required maxlength="24" id="name" placeholder="例如 上海"></label>
+<label>代理地址<input type="url" required id="endpoint" placeholder="https://proxy.example.com:8443" maxlength="300"></label>
+<label>预期出口 IPv4（可选）<input id="expected" placeholder="由节点管理员提供" maxlength="15"></label>
+<p>仅使用可信的 HTTPS 正向代理。不要填 VPN 地址或账号密码。仅本机代理可用 HTTP。</p>
+<button class="wide primary" id="save">保存节点</button>
+</form></section></main>
+<div id="message" role="status" aria-live="polite"></div>
+<footer>检测与切换时会访问 IPIP，对方可见本次公网 IP。读数仅保留到浏览器会话结束，可手动清除。</footer>
+<script src="core.js"></script><script src="popup.js"></script>
+</body></html>

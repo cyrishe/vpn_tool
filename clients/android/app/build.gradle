@@ -39,3 +39,19 @@ def checkReleaseOrigin = tasks.register('checkReleaseOrigin') {
     }
 }
 tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn checkReleaseOrigin }
+
+// Optional host-side tests. Normal APK builds need neither Robolectric nor its SDK images.
+if (providers.gradleProperty('compatTests').isPresent()) {
+    android.sourceSets.test.java.srcDir 'src/compat/java'
+    android.testOptions.unitTests.includeAndroidResources = true
+    android.testOptions.unitTests.all {
+        maxHeapSize = '1024m'
+        systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+        systemProperty 'robolectric.enabledSdks', providers.gradleProperty('compatSdks').getOrElse('30,31,32,33,34,35,36,37')
+        testLogging { events 'passed', 'failed', 'skipped' }
+    }
+    dependencies {
+        testImplementation 'junit:junit:4.13.2'
+        testImplementation 'org.robolectric:robolectric:4.18.1'
+    }
+}

@@ -10,6 +10,8 @@
 
 默认内测包可以点「离线体验」查看示例地区、套餐、流量和记录。此模式不登录、不创建 VPN、不改变网络。Windows 在「我的订阅」退出体验，Android 在顶部退出。内测 EXE 未做代码签名，APK 仅有调试签名。只在受控测试设备使用，不要关闭系统保护。
 
+Android 在登录页自动检查系统是否提供 IKEv2，订阅页显示系统 API 版本和检查结果。如果提示未检测到接口，仍可查看套餐和记录。检查通过后还需要系统授权和节点确认。
+
 ## 用测试账号连接
 
 需要能访问会员服务的构建和有效订阅。默认内测包访问各设备自己的 127.0.0.1:8765，单独复制到另一台电脑或手机不会连到开发机。公网用户接口还未开放。请勿使用管理员密码或云主机密码。
@@ -35,6 +37,8 @@
 输出包 `output/RegionalVPN-Clients.zip` 含三个客户端、说明和 SHA-256 校验值。独立运行 `./scripts/build-windows.sh` 或 `./scripts/build-android.sh` 可单独打包。联调已部署的用户接口时，构建前指定 `VPN_PUBLIC_URL=https://vpn.example.org/vpn/client`，也可用不带路径的 HTTPS 源站。地址不可含账号、查询参数或末尾斜线。若带前缀，需要代理去掉前缀并保留公开 Host。Windows 和 Android 均不应接触管理接口。自有出口检测由认证后的 GET /v2/exit 提供，代理要求见 [HTTPS 联调边界](../macos/RegionalVPNClient/README.md#https-联调边界)。
 
 ## 可以重复执行的检查
+
+Android 可在电脑上运行 `./scripts/test-android-compat.sh`，检查多个 Android API 级别和有无 IPsec 能力时的操作界面。详见[软件测试与厂商开发平台](android-compatibility.md)。此检查不使用真机，也不拨号。
 
 在仓库根目录安装 `service/requirements.txt` 的依赖并准备好 Go 后，运行 `python -m pytest -q service/tests/test_windows_client.py`。测试会启动只监听回环地址的临时后端，创建一次性账号，用客户端实际代码验证错误密码、订阅、地区、无可用节点和退出后令牌失效。没有 Go 时该测试会标记为跳过。
 
