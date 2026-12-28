@@ -5,7 +5,7 @@ if [[ ! -x .venv/bin/python ]]; then
   echo '请先创建 .venv 并安装 service/requirements.txt。' >&2
   exit 1
 fi
-for script in scripts/*.sh service/gateway/bootstrap.sh; do bash -n "$script"; done
+for script in scripts/*.sh scripts/check-mac-browser.command service/gateway/bootstrap.sh; do bash -n "$script"; done
 .venv/bin/python -m pip check
 .venv/bin/python -m pytest -q service/tests
 for source in service/control_plane/web/*.js clients/browser/*.js clients/browser/*.cjs scripts/browser-build.cjs; do node --check "$source"; done

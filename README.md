@@ -8,6 +8,8 @@
 
 [浏览器助手](docs/browser.md)可独立记录和对比浏览器公网 IPv4 与归属地。另配可信的 HTTPS 正向代理，才能在浏览器内切换出口。运行 `./scripts/build-browser.sh` 生成 Chromium 和 Firefox 两个内测包。
 
+在 Mac 上保留现有 VPN 做演示，可按 [macOS 双窗口出口复测](docs/browser.md#macos-双窗口出口复测)生成脱敏截图。已验证两个检测站显示上海 → 北京 → 上海，切换期间对照窗口仍为上海。
+
 **截至 2026 年 12 月 28 日，项目处于受控内测。** 同一台成都 Windows Server 2022 云机完成两轮[上海节点连接与断开恢复](docs/windows-cloud-test.md)。[Android 兼容性测试](docs/android-compatibility.md)在 API 30 至 37 的软件模拟中通过 16 项检查。Android 11、13、15 完整模拟器分别通过登录、选区和取消授权回收测试。Android 13 另测了授权中断和断网恢复。Windows 10 / 11 普通用户桌面与 Android 真机仍待验收。
 
 公网用户接口尚未启用。默认包只连接设备本地服务。Windows 需要有域名证书的地区节点，苹果原生连接需要具备 Personal VPN 权限的签名。源码仓库不包含安装包、云主机密码或测试密钥。请勿向付费用户分发内测工具包。

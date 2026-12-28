@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>经纬 · 浏览器出口复测</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f8f6;font:16px/1.6 system-ui;color:#103f39}
+main{max-width:1080px;margin:auto;padding:44px 40px}
+header{display:flex;align-items:center;justify-content:space-between;font-weight:600;color:#006956}
+header span{font-size:14px;font-weight:400}
+h1{font-size:32px;letter-spacing:1px;margin:32px 0 22px}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+article{border-radius:20px;padding:25px;background:#fff;border:1px solid #d7e6df}
+article:nth-child(2){background:#005448;color:white}
+small{font-size:15px}
+h2{margin:20px 0 0;font-size:38px}
+b{font:600 20px system-ui;letter-spacing:.4px}
+article div{margin-top:27px;font-size:14px;opacity:.84}
+aside{margin:20px 0;background:#def2e8;border-radius:14px;padding:16px 20px;font-weight:550}
+footer{font-size:14px;color:#506e65}
+@media(max-width:780px){section{grid-template-columns:1fr}
+main{padding:20px}
+}
+</style>
+</head>
+<body>
+<main>
+  <header>经纬 · 浏览器助手<span><time></time>　·　macOS</span></header>
+  <h1>同一台 Mac 上的浏览器出口对比</h1>
+  <section>
+    <article><small>01　切换前</small><h2></h2><b></b><div></div></article>
+    <article><small>02　切换期间</small><h2></h2><b></b><div></div></article>
+    <article><small>03　断开后</small><h2></h2><b></b><div></div></article>
+  </section>
+  <aside>切换期间，对照窗口仍为<span></span>　·　断开后演示窗口恢复原 IP</aside>
+  <footer>地区与 IPv4 来自太平洋网络。IPIP 有读数时核对两站 IP。仅反映检测站的浏览器出口，IP 已部分隐藏。</footer>
+</main>
+</body>
+</html>
