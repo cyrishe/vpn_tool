@@ -2,6 +2,8 @@
 
 [本版改动说明](CHANGELOG.md) · [测试进展与发布检查](docs/release.md) · [双端使用指南](docs/clients.md) · [管理员内测手册](docs/internal-test.md)
 
+[域名选购与 IKEv2 节点接入指南](docs/domains-and-ikev2.md) · [离线网页版](docs/domains-and-ikev2.html)（下载后用浏览器打开）。涵盖阿里云与腾讯云报价、子域名规划、证书续期、已有节点迁移和上线前的核实清单。
+
 目标是用户只装一个客户端。登录后看订阅、选地区、点连接，首次按照系统提示允许 VPN。iOS、Android、Windows、macOS 使用同一套账号和地区权限。节点使用 strongSwan，客户端使用系统 IKEv2。新链路无需安装或登录 Tailscale。
 
 **优先内测 Windows 10 / 11 和 Android 11 及以上。** 两端已有原生界面，默认包可点「离线体验」，无需账号。准备好 Go、JDK 17 和 Android SDK 35 后执行 `./scripts/package-clients.sh` 生成 `output/RegionalVPN-Clients.zip`。详见[安装、联调和验收](docs/clients.md)。

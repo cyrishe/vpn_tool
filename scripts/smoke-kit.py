@@ -83,7 +83,8 @@ with tempfile.TemporaryDirectory() as temp:
             assert manifest["host_permissions"] == ["https://myip.ipip.net/*"]
             assert extension.read("defaults.js").strip() == b"const DEFAULTS = [];"
     for guide in ("README.md", "clients.md", "release.md", "macos.md", "windows-cloud-test.md",
-                  "android-compatibility.md", "browser.md"):
+                  "android-compatibility.md", "browser.md",
+                  "domains-and-ikev2.md", "domains-and-ikev2.html"):
         assert (kit / guide).is_file(), guide
     subprocess.run(
         ["codesign", "--verify", "--strict", kit / "clients/RegionalVPN-Preview.app"],

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>经纬 · 域名选购与 IKEv2 节点接入指南</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8f4;color:#1c3938;font:16px/1.88 system-ui,"PingFang SC",sans-serif;overflow-wrap:anywhere}header{background:#103f39;color:#f2fff9;padding:34px max(5%,calc((100% - 1160px)/2)) 40px}
+header small{font-weight:600;letter-spacing:2px;color:#a6e8c9}h1{font-size:clamp(25px,3vw,39px);line-height:1.35;margin:12px 0}header p{color:#d9eae5;font-size:13px;margin:0}header code{color:inherit;background:none}
+main{display:grid;grid-template-columns:225px minmax(0,1fr);gap:5%;width:90%;max-width:1160px;margin:40px auto 90px}nav{align-self:start;position:sticky;top:20px}nav a{display:block;border-top:1px solid #d0dfd9;padding:10px 0;font-size:14px;text-decoration:none;color:#264743}nav b{color:#218367;margin-right:10px;font:600 12px monospace}nav a:hover{text-decoration:underline}article{min-width:0}
+article>p:first-child{margin-top:0}h2{font-size:25px;line-height:1.5;letter-spacing:.2px;border-top:2px solid #123f39;padding-top:20px;margin:46px 0 16px;scroll-margin:15px}h2 span{font:600 18px monospace;margin-right:14px;color:#168466}h3{font-size:19px;color:#006652;margin-bottom:5px}
+strong{color:#052f2b}a{color:#006954;text-underline-offset:4px}p{margin:12px 0}li{margin-bottom:12px}li::marker{color:#168466;font-weight:600}ol,ul{padding-left:22px}blockquote{margin:22px 0;padding:5px 18px;background:#fff2d9;border-left:4px solid #c3892e}
+.sheet{overflow-x:auto;border:1px solid #cadaD3;border-radius:10px;background:white;margin:20px 0}table{width:100%;border-collapse:collapse;line-height:1.6;font-size:14px;text-align:left;font-variant-numeric:tabular-nums}th,td{padding:12px 13px;vertical-align:top}th{background:#dcefe7;white-space:nowrap;color:#06483a}td{border-top:1px solid #deebe5;min-width:92px}tr:nth-child(even){background:#f3f8f5}td:first-child{color:#104d42;font-weight:600}#ch01~.sheet:first-of-type td:nth-child(n+3){text-align:center}#ch01~.sheet:first-of-type th:nth-child(n+3){text-align:center}
+code{font: .92em/1.65 ui-monospace,monospace;color:#115746;background:#e8f1ed;padding:2px 4px;border-radius:4px}pre{background:#113d38;border-radius:10px;padding:15px;overflow-x:auto}pre code{color:white;background:none;padding:0}footer{font-size:14px;border-top:1px solid #b7cdc6;margin-top:30px;padding:15px 0}
+@media(max-width:940px){main{display:block;margin-top:20px}nav{position:static;display:flex;gap:14px;overflow:auto;margin-bottom:25px}nav a{flex:none}h2{font-size:21px}.sheet td{min-width:110px}td:last-child{min-width:200px}.sheet:first-of-type td{min-width:78px}}
+@media print{body{font-size:10.5pt;background:white;color:black}header{background:white;color:#103f39;padding:0}header p,header small{color:#35534b}main{display:block;width:100%;margin:20px 0}nav,footer{display:none}.sheet{overflow:visible}th,td,.sheet td,.sheet:first-of-type td{white-space:normal;min-width:0;padding:5px;font-size:9pt}tr,pre,blockquote{break-inside:avoid}h2,h3{break-after:avoid}h2{margin-top:20px;font-size:16pt}a{text-decoration:none}pre code{color:black}pre{background:white}}
+</style></head><body id="top"><header><small>经纬　 /　 部署调研</small><h1>经纬 · 域名选购与 IKEv2 节点接入指南</h1>
+<p>调研日期 2026 年 12 月 29 日（北京时间）　·　中国内地账号与人民币报价　·　对照代码 <code>3be9370</code></p></header><main><nav><a href="#ch01"><b>01</b>买一个域名需要多少钱</a><a href="#ch02"><b>02</b>注册流程和主体选择</a><a href="#ch03"><b>03</b>如何把服务器对应到子域名</a><a href="#ch04"><b>04</b>从域名到经纬后台登记</a><a href="#ch05"><b>05</b>域名究竟延长什么时间</a><a href="#ch06"><b>06</b>大陆运营前要解决的问题</a><a href="#ch07"><b>07</b>实施顺序与验收依据</a></nav><article>
+<p><strong>建议先用一个英文 .cn 域名，配免费 DNS，每台地区机单独申请证书。</strong> 如果已有归属清楚、能管理解析、符合项目备案及安全要求的域名，可以直接增加子域名，新增注册费为零。若已有域名承载重要业务，建议单独买一个，避免把原业务的 DNS 管理权限交给测试系统。</p>
+<p>后端、北京出口、广东出口可以分别叫 <code>api.example.com</code>、<code>bj01.example.com</code>、<code>gd01.example.com</code>。前两个名字可以指向同一台机器。域名在哪家买，不决定节点必须在哪家租。用户安装经纬后依然只需要登录、选区、连接和首次系统授权。域名解析、证书和 SSH 都由运营方管理。</p>
+<blockquote>
+<p><strong>先别改已有广东节点。</strong> 新机器支持带域名接入，已经成功注册的 IP 节点缺少原地迁移入口。新加解析不会自动替换旧证书、IKE 身份和后台记录。以下为实施方案，没有购买域名或修改线上配置。</p>
+</blockquote>
+<h2 id="ch01"><span>01</span>买一个域名需要多少钱</h2>
+<p>以下为普通英文域名的页面报价，单位为人民币元。首年、单独续一年、一次性注册三年或五年是不同商品。多年订单价格直接取自官方价格表，未假定优惠长期有效。</p>
+<div class="sheet"><table><thead><tr><th>注册商</th><th>后缀</th><th>首年</th><th>续一年</th><th>一次买三年</th><th>一次买五年</th></tr></thead><tbody><tr><td>阿里云万网</td><td>.cn</td><td>30</td><td>38</td><td>114</td><td>198</td></tr><tr><td>腾讯云</td><td>.cn</td><td>33</td><td>38</td><td>109</td><td>185</td></tr><tr><td>阿里云万网</td><td>.com</td><td>85</td><td>90</td><td>283</td><td>481</td></tr><tr><td>腾讯云</td><td>.com</td><td>88</td><td>95</td><td>278</td><td>468</td></tr><tr><td>阿里云万网</td><td>.net</td><td>85</td><td>105</td><td>295</td><td>505</td></tr><tr><td>腾讯云</td><td>.net</td><td>90</td><td>95</td><td>280</td><td>470</td></tr></tbody></table></div>
+<p>价格来源为<a href="https://wanwang.aliyun.com/help/price.html/">阿里云万网价格总览</a>、<a href="https://buy.cloud.tencent.com/domain/price">腾讯云域名价格总览</a>和<a href="https://cloud.tencent.com/product/domain">腾讯云注册首页</a>。<a href="https://wanwang.aliyun.com/campaign/compricelock">阿里云年末活动</a>标示截至 2026 年 12 月 31 日 23 时 50 分，单个 .com 符合领券条件时首年可低至 77 元。阿里云 .cn、.com 续费也含活动优惠。最终以所选名字、账号、年限和结算页为准，保留词、溢价域名、二手交易不适用。</p>
+<ul>
+<li><strong>内测一年</strong>　已有腾讯云账号就选腾讯云 .cn，首年 33 元，比当期阿里云多 3 元。已有可用实名模板的一家更省事。只看首年最低价，选阿里云 .cn。</li>
+<li><strong>准备长期运营</strong>　主体与名称确定后，腾讯云 .cn 三年 109 元，约 36.33 元/年。若更看重 .com 品牌，腾讯云三年 278 元。两种后缀在本项目接入方式相同，均可用英文字符。没有必要为每个省购买域名。</li>
+<li><strong>节点扩容</strong>　按一台后台加十台节点计算，通常用 11 条 A 记录。使用免费 DNS 和 <a href="https://letsencrypt.org/about/">Let’s Encrypt 免费证书</a>，按上述腾讯云方案，首年域名、基础解析和证书合计仍为 33 元。云机、公网 IPv4、带宽和流量、运维、备案所需资源、资质与客户端签名另算。免费版容量足够内测，正式运营另评估服务保障和故障响应。</li>
+<li><strong>不必顺带买</strong>　当前方案不要求通配符证书、付费 DNS、企业邮箱或 CDN。不要以首年特价估算长期成本。到期前核对续费报价，开启自动续费并配置独立提醒。域名失效会同时影响 API、新连接和后续证书签发。</li>
+</ul>
+<h2 id="ch02"><span>02</span>注册流程和主体选择</h2>
+<ol>
+<li><strong>先决定持有人。</strong> 个人可以按要求用本人资料注册普通域名。若已明确由公司经营，优先用公司名称和营业执照建企业模板，保持持有人、备案及运营主体符合要求。个人购买不能替代经营资质。若还在选品牌，可用独立测试域名，正式客户端发布前固定 API 域名。</li>
+<li><strong>准备账号和模板。</strong> 完成云账号认证，验证长期可用的邮箱及手机号，开启多因素认证。创建域名信息模板并提交真实的个人或企业资料。阿里云指引通常约 1 个工作日，部分 3 至 5 个工作日。腾讯云指引一般 1 至 3 个工作日，以实际审核为准。</li>
+<li><strong>搜索名称。</strong> 选简短、易输入的英文或数字，避免商标冲突和受限词。建议用小写字母，不含下划线。确认页面显示可新注册，逐项看清首年、续费、年限和是否为溢价词。</li>
+<li><strong>提交订单。</strong> 选择实名通过的模板、注册年限和默认免费 DNS，取消不需要的附加产品，确认协议、价格后付款。随后检查域名列表中持有人、到期日、DNS 服务器和解析状态。若显示暂停解析或审核中，先处理状态。</li>
+<li><strong>保护域名。</strong> 开启转移锁或相应安全保护，保留独立恢复邮箱，设置到期前 60、30、7 天提醒。备份 DNS 记录和管理权限清单。新域名可以直接使用默认权威 DNS，已有域名只追加必要记录，保留原网站、邮件及验证记录。</li>
+</ol>
+<div class="sheet"><table><thead><tr><th>平台</th><th>注册路径</th><th>解析路径</th></tr></thead><tbody><tr><td>阿里云</td><td><a href="https://help.aliyun.com/zh/dws/user-guide/how-to-register-a-domain-name">注册说明</a> → 域名控制台 → 信息模板 → 万网查询 → 加入清单并结算</td><td>云解析 DNS → 公网权威解析 → 目标域名 → 解析设置 → <a href="https://help.aliyun.com/zh/dns/pubz-add-parsing-record">添加记录</a></td></tr><tr><td>腾讯云</td><td><a href="https://cloud.tencent.com/document/product/242/39039">快速注册</a> → 域名注册 → <a href="https://cloud.tencent.com/document/faq/242/66269">信息模板</a> → 查询域名 → 购物车结算</td><td>云解析 DNSPod → 我的域名 → 解析 → <a href="https://docs.dnspod.cn/dns/help-a/">添加 A 记录</a></td></tr></tbody></table></div>
+<p>域名注册商和权威 DNS 可以不同。查看域名实际使用的 NS，在对应平台维护一套记录即可。域名在腾讯云、服务器在阿里云时，也可以在腾讯云 DNSPod 填写阿里云的公网 IP。</p>
+<h2 id="ch03"><span>03</span>如何把服务器对应到子域名</h2>
+<p>下面仅用保留示例域名和文档地址。操作时替换为自己的主域和云控制台核实的当前公网 IPv4。内测中的北京后端与广东机不必同时改动，后两行是扩容示例。</p>
+<div class="sheet"><table><thead><tr><th>主机记录</th><th>生成的完整域名</th><th>A 记录值示例</th><th>用途</th></tr></thead><tbody><tr><td>api</td><td>api.example.com</td><td>192.0.2.10</td><td>北京后端，仅公开经批准的用户 HTTPS 接口</td></tr><tr><td>bj01</td><td>bj01.example.com</td><td>192.0.2.10</td><td>可选，北京后端兼作第一台地区节点</td></tr><tr><td>gd01</td><td>gd01.example.com</td><td>192.0.2.20</td><td>广东第一台，已有 IP 节点按迁移流程处理</td></tr><tr><td>gd02</td><td>gd02.example.com</td><td>192.0.2.21</td><td>广东第二台，可优先用于域名试点</td></tr><tr><td>sh01</td><td>sh01.example.com</td><td>192.0.2.30</td><td>将来新建的上海节点</td></tr></tbody></table></div>
+<p>在实际权威 DNS 平台中逐行新增。<strong>记录类型选 A，主机记录只填 gd01，线路选默认，记录值只填公网 IPv4，TTL 先用 600 秒。</strong> 不填协议、路径、端口或私网 IP。不要把管理后台也暴露出来。无需配置根域的 @、www 或泛解析。若从未使用 IPv6，避免为节点添加无效的 AAAA。不要让节点名经过网页 CDN、代理或 URL 转发。</p>
+<p><a href="https://help.aliyun.com/zh/dns/pubz-faq-related-to-domain-name-resolution-resolution-records">阿里云解析 FAQ</a>给出免费版默认 TTL 为 600 秒、单主域最多 10 万条解析记录。<a href="https://cloud.tencent.com/document/product/302/106264">腾讯云 DNSPod 版本对比</a>列出免费版 10 万个子域名、无可用性 SLA，<a href="https://docs.dnspod.cn/dns/help-ttl/">最低 TTL 为 600 秒</a>。两家容量统计口径不同。TTL 是缓存时长，修改后应实际查询，不保证全球恰好十分钟生效。</p>
+<p><strong>验证顺序。</strong> 先查 NS，确认编辑的是实际生效的服务。再从后端和外部网络分别查节点 A 和 AAAA。下列为只读查询示例，使用前替换域名。</p>
+<pre><code class="language-bash">dig +short NS example.com
+dig +short A gd01.example.com
+dig +short AAAA gd01.example.com
+</code></pre>
+<p>预期 A 只出现该机一个正确的公网 IPv4。当前 IPv4 方案下 AAAA 预期为空。部署程序按后端解析到的全部 IPv4 核对，若不等于该节点地址集合会返回 <code>dns_mismatch</code>。DNS 正确只能说明能找到主机，后续还要通过证书校验和实际拨号。</p>
+<p><strong>同省多台如何均衡。</strong> 一机一名，后台按地区权限选择最近 90 秒有心跳、健康且未满的节点。优先选择当前连接数占容量比例最低者，再比较累计分配与容量的比例和上次分配时间。例如 4/10 与 6/20 会优先选后者。此处按连接占比调度，未按实时带宽或字节分配，也不会搬迁已有隧道。不要把多台机的 A 记录都堆到 gd01，否则后台无法保证用户连到发放凭据的那台服务器。</p>
+<h2 id="ch04"><span>04</span>从域名到经纬后台登记</h2>
+<p><strong>三个动作分别完成。</strong> 注册商登记主域，DNS 指向机器，经纬后台才负责登记、部署和分配节点。当前操作台尚未对接云 DNS 接口，需要管理员先建好解析。普通用户无需知道节点域名。</p>
+<h3>控制端</h3>
+<ul>
+<li>用独立的 <code>https://api.example.com</code> 作为客户端服务地址。当前后端 <code>VPN_PUBLIC_URL</code> 要求纯 HTTPS 来源，不带路径。Windows 构建参数为 <code>VPN_PUBLIC_URL</code>，Android 为 <code>controlOrigin</code>，Apple 为 <code>CONTROL_ORIGIN</code>。若保留已有带路径的反向代理，需单独核对代理改写与各客户端路径，不能把路径直接塞进后端来源配置。</li>
+<li>API 用独立 HTTPS 证书和反向代理，保留正确的公网 Host。仅开放用户需要的路径，不公开本机 8765、管理页、管理脚本或管理接口。管理仍走受控通道。新域名不会自动开放客户端登录，也不会让现有回环测试包改连正式后台。</li>
+<li>如果后端曾有入侵迹象，清理进程不足以证明主机可信。接入用户数据或 DNS 权限前，建议从可信镜像重建、轮换旧密钥与令牌、核查授权和备份。未核实前不要把域名主账号或全局 DNS 密钥放到该机。</li>
+</ul>
+<h3>新地区节点</h3>
+<ol>
+<li>准备可回滚的干净主机、稳定公网 IPv4、实际出口匹配的云网络和已核实的地区。核验 SSH 主机指纹。现有脚本面向 Debian 12 或 Ubuntu 24.04，需要 root 或免密 sudo。禁止覆盖其他在用 IPsec 服务。</li>
+<li>做好 DNS 单地址检查。接受证书机构条款后，控制端配置 <code>VPN_ACME_EMAIL</code> 和 <code>VPN_ACCEPT_ACME_TOS=1</code>。配置防火墙和云安全组，核实云厂商允许该业务。</li>
+<li>管理界面进入「地区节点 → 接入节点」。填公网 IP、地区、容量、SSH 用户名和完整域名，例如 <code>gd02.example.com</code>。先通过云控制台核对读取的主机指纹，再提交初始密码。首次接入后检查公钥可用，按云平台流程轮换或禁用初始密码并保留独立救援通道。程序不会代为作废密码。</li>
+<li>后台安装独立管理公钥，验证新 SSH 连接，再部署 strongSwan、证书、节点服务和定时器。成功后保存域名作为 <code>server</code>，原公网 IPv4 作为 <code>address</code>，用于管理和出口核对。给用户发放本次连接凭据，不分发服务器 SSH 密钥。</li>
+<li>同机兼任出口时勾选「这台服务器也是当前后端」，填真实公网 IP。管理会使用本机回环 SSH。API 和 IKEv2 分别签发和更新各自的证书。若 80 已有服务，须提前为节点名配置可持续使用的验证路径，详见下节。</li>
+</ol>
+<h3>广东旧节点与换机</h3>
+<ul>
+<li><strong>低风险方案</strong>　先在另一台已获授权的广东测试机用 gd02 走完整流程，再暂停旧机的新分配，等待在用连接归零。若只有现有一台，先保留旧机原状，待迁移工具完成后再操作。</li>
+<li><strong>现有局限</strong>　相同 IP 注册成功后，再提交会收到 <code>already_registered</code>，关键字段不符则可能是 <code>host_conflict</code>。「继续接入」用于未完成的部署。仅改 DNS、只改数据库、删除重建旧记录都会有身份或审计风险。</li>
+<li><strong>原地升级应补的功能</strong>　暂停并排空、备份节点配置与数据库关系、验证新域名、单独签发并核对新证书、同步更新 IKE 身份与后台 endpoint、试拨后恢复分配。失败时成套恢复旧身份、有效证书、续签任务和后台记录，保留节点 ID 与流量历史。</li>
+<li><strong>变更公网 IP</strong>　当前后台保留真实地址和 SSH 指纹。即使用同一域名，换机也需验证新主机、更新管理地址与出口基准、配置独立证书并等待缓存更新。释放临时实例前停用分配、清理对应 DNS 记录和授权，防止旧域名指向被回收的 IP。</li>
+</ul>
+<h2 id="ch05"><span>05</span>域名究竟延长什么时间</h2>
+<p>经纬使用 IKEv2/IPsec。客户端先向后台申请地区和临时凭据，再由操作系统与节点建立隧道。节点用服务器证书证明身份，系统核验信任链和目标名称。<strong>延长的是节点服务器证书的有效期。</strong> 这能减少签发频率，留出故障修复时间。不会延长账号订阅、客户端登录、临时授权或 IKE 密钥的寿命。</p>
+<div class="sheet"><table><thead><tr><th>对象</th><th>期限或触发条件</th><th>维护方式</th></tr></thead><tbody><tr><td>注册的主域名</td><td>按所买年限</td><td>域名账号付费续费，定期检查支付方式</td></tr><tr><td>DNS 子域名</td><td>随主域和记录持续生效</td><td>TTL 控制缓存，不用十分钟重填一次</td></tr><tr><td>纯 IP 节点证书</td><td>160 小时，即 6 天 16 小时</td><td>代码使用 shortlived，强依赖可靠自动化</td></tr><tr><td>域名节点证书</td><td>当前默认 classic 为 90 天</td><td>本项目域名分支未显式指定短期配置</td></tr><tr><td>续签任务</td><td>启动约 10 秒后触发，之后约每 8 小时检查</td><td>只有进入续期窗口才需更新</td></tr><tr><td>用户登录令牌</td><td>当前 start-local.sh 对应服务入口设为 24 小时</td><td>其他启动配置可能不同，与节点证书无关</td></tr><tr><td>临时拨号及连接</td><td>未连成约 3 分钟回收，单次授权最长 24 小时，且不超过订阅截止时间</td><td>断开、撤销或故障也可提前结束</td></tr><tr><td>订阅与开通地区</td><td>由后台套餐和有效期决定</td><td>域名续费不会替用户续费</td></tr></tbody></table></div>
+<p>依据为 <a href="https://letsencrypt.org/docs/profiles/">Let’s Encrypt 配置表</a>、<a href="https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability">IP 证书说明</a>和项目代码。90 天约是 160 小时的 13.5 倍。当前公布的默认新签和续签计划如下，实际以每张证书的生效与到期时间为准。</p>
+<div class="sheet"><table><thead><tr><th>新签或续签时间</th><th>默认域名证书有效期</th><th>按剩余不足三分之一粗估的续期时间</th></tr></thead><tbody><tr><td>2027 年 2 月 10 日调整前</td><td>90 天</td><td>签发约 60 天后</td></tr><tr><td>自 2027 年 2 月 10 日起</td><td>64 天</td><td>约 43 天后</td></tr><tr><td>自 2028 年 2 月 16 日起</td><td>45 天</td><td>约 30 天后</td></tr></tbody></table></div>
+<p><a href="https://letsencrypt.org/upcoming-features/">官方调整日程</a>和<a href="https://letsencrypt.org/2026/10/07/64-day-certs.html">2027 年切换说明</a>适用于此处的默认档。已签发证书仍看自身到期时间。证书机构复用上次域名控制权验证的期限也将缩短，别在首次通过后关闭验证路径。</p>
+<p><a href="https://eff-certbot.readthedocs.io/en/stable/using.html#renewing-certificates">Certbot 续签说明</a>给出的一般阈值为剩余不足三分之一，有效期不超过十天时为剩余不足一半。按此估算，IP 证书约 80 小时后就可能需要续签。项目另一条 lego 路径在剩余约 48 小时时尝试更新。实际还受客户端版本、CA 续签建议和定时任务影响。<strong>不要写死每 60 天执行一次，也不要提醒用户每隔几天重新注册。</strong></p>
+<h3>端口与证书匹配</h3>
+<div class="sheet"><table><thead><tr><th>流量</th><th>位置与用途</th><th>注意事项</th></tr></thead><tbody><tr><td>TCP 443</td><td>控制端 HTTPS 登录、订阅和连接 API</td><td>API 证书覆盖 api 子域名。API 证书正常无法证明 IKEv2 证书正常</td></tr><tr><td>UDP 500、4500</td><td>地区机 IKEv2 与 NAT 穿越</td><td>云安全组、主机防火墙和客户端网络都要允许。当前脚本强制 UDP 封装</td></tr><tr><td>TCP 80</td><td>默认 Certbot HTTP-01 公网验证</td><td>空闲时使用 standalone，已有 Web 服务时预配 webroot</td></tr><tr><td>TCP 443</td><td>仅纯 IP 且预装 lego 的备用 TLS-ALPN 验证分支</td><td>需空闲可达，不能抢占已有 HTTPS。域名分支不会自动改走该方式</td></tr><tr><td>TCP 22</td><td>后端管理节点</td><td>仅限受控管理来源，同机模式走回环，不向用户开放</td></tr></tbody></table></div>
+<ul>
+<li>对 gd01，客户端连接地址、strongSwan 本地身份和证书 DNS SAN 应统一为 <code>gd01.example.com</code>。核对 <code>serverAuth</code>、证书链、系统信任和时钟。Windows 对数字 IP 的 SAN 类型有特殊要求，普通 IP 证书与之不匹配，项目直接跳过纯 IP 节点。Android 和 Apple 也要分别实测，尤其不要让用户手工安装自签根证书。参见 <a href="https://docs.strongswan.org/docs/latest/interop/windowsCertRequirements.html">strongSwan Windows 证书要求</a>。</li>
+<li>当前默认验证由公网访问节点域名的 <code>/.well-known/acme-challenge/</code>。若 80 已在使用，需提前创建 <code>/var/www/regional-acme</code>，让对应虚拟主机从其中同名路径提供文件，验证不被登录、反向代理或网络拦截。保持这条路径可用，切勿为了申请证书贸然停止现有网站。</li>
+<li>若所在环境不允许 HTTP 验证，可以评估 DNS-01。当前脚本没有该功能。DNS-01 可验证域名，不能替代纯 IP 验证，也不能替代备案或业务许可。把 DNS 验证权限制在必要范围，节点不接触云主账号。参考 <a href="https://letsencrypt.org/docs/challenge-types/">Let’s Encrypt 验证方式</a>。</li>
+<li>节点独立生成私钥。不要把同一份通配符私钥复制到所有地区服务器。扩容前核对<a href="https://letsencrypt.org/docs/rate-limits/">签发限额</a>，一般每个注册域名 7 天最多新签 50 张，符合条件的续签有豁免。十台内测节点通常无需为限额另购域名，批量演练先用测试环境。</li>
+</ul>
+<h3>如何确认自动续签真在工作</h3>
+<p>代码会配置 <code>regional-renew.timer</code>，域名路径使用 Certbot 的部署钩子，把更新的证书交给 strongSwan 并重新加载凭据和连接配置。当前节点健康检查只要求磁盘证书在未来 60 秒内未过期，不能提前预警，也无法证明正在使用的新证书已成功加载。</p>
+<ol>
+<li>在测试节点检查定时器是否激活、最近执行时间、退出状态、下次触发时间和日志。核对磁盘证书与守护进程已加载证书的序列号、SAN、有效期和签发链。</li>
+<li>在已授权的隔离节点演练续签。Certbot 的 <code>--dry-run</code> 默认不会执行部署钩子。还要演练真正的部署、加载、新连接和回退，避免只检查文件时间。不要在生产机上反复强制签发。</li>
+<li>建议三次连续任务失败即通知管理员。域名证书剩余 14、7、3 天分级告警，短期 IP 证书剩余 48、24、12 小时告警，API 证书和域名到期分别监控。异常时先停止新分配，再排查 DNS、端口、证书链和部署钩子。</li>
+<li>用 Windows 和 Android 发起新连接，核对出口 IP 及地区、后台连接与流量记录。断开后确认名额释放、原网络恢复。检查移动网络、IPv6、DNS 及已有代理的影响。域名本身不改变出口归属地，也不能消除同机 VPN 冲突。</li>
+</ol>
+<h2 id="ch06"><span>06</span>大陆运营前要解决的问题</h2>
+<p><strong>个人能注册域名，不代表能用个人身份对公众销售地区出口服务。</strong> 下列是上线前的核实清单，具体业务归类请向实际接入商、省通信管理局及专业法律顾问确认。</p>
+<ol>
+<li><strong>网站、API 和多云接入。</strong> 中国内地公开网站及面向 App 的信息服务应按实际服务和部署位置核对 ICP 备案、许可和接入手续。注册商不决定备案渠道。若两家云都实际承载公开 Web 服务，需要分别确认接入要求。只运行 IKEv2 或临时证书验证的机器，应把真实端口和用途交接入商判定，不能假设一个主域备案就覆盖所有场景。<a href="https://help.aliyun.com/zh/icp-filing/basic-icp-service/support/faq-about-icp-filing-preparations">阿里云备案场景与跨接入商说明</a></li>
+<li><strong>竞价机与备案资源。</strong> 临时云主机适合受控测试。以普通 ECS、CVM 办理备案为例，<a href="https://help.aliyun.com/zh/icp-filing/basic-icp-service/support/server-check-faq">阿里云 ECS</a>要求中国内地包年包月累计至少 3 个月并有公网带宽，<a href="https://cloud.tencent.com/document/product/243/18908">腾讯云 CVM</a>要求境内公网 IP、包年包月至少 3 个月且备案期间剩余至少 1 个月。此前的一小时竞价机不能直接充当这类备案资源。无需据此推断每台节点都要包月三个月。</li>
+<li><strong>App 和电信业务。</strong> 在境内从事互联网信息服务的 App 主办者须按要求办理备案。向不特定用户提供收费换区和互联网出口，与面向国内闭合用户群的 IP-VPN 业务有差别。请提交完整拓扑、目标用户、出口范围、跨省节点和收费方式，书面核实业务是否允许、需要哪类许可、经营地域以及云平台是否允许转售流量。未确定前不要向公众收费或推广。<a href="https://www.miit.gov.cn/zwgk/zcjd/art/2023/art_39b4f1acc36745b98478e0ec3e07128d.html">工信部 App 备案要求</a> · <a href="https://sdca.miit.gov.cn/bsfw/bszn/art/2020/art_ea60b0f5024743429099ec6e32970854.html">IP-VPN 业务定义</a> · <a href="https://ythzxfw.miit.gov.cn/bssx/alx/dxhhlw/art/2025/art_5898effe0ba947d0bbfeff111b09f7fe.html">电信业务经营许可</a></li>
+<li><strong>用户实名和隐私。</strong> <a href="https://www.samr.gov.cn/zw/zfxxgk/fdzdgknr/bgt/art/2023/art_4d2f14016988480e979f4cd49251e07a.html">《反电信网络诈骗法》第二十一条</a>明确列出网络代理等网络地址转换服务，对适用主体要求核验用户真实身份。域名持有人实名无法替代服务用户实名。现有邮箱与订阅记录不能作为已满足要求的证据。上线前明确核验、反滥用、投诉、账户停用、连接与流量日志用途、留存期限、访问审计和删除机制。第三方 IP 检测会暴露出口 IP，需评估隐私和数据流向。</li>
+<li><strong>Apple 分发。</strong> <a href="https://developer.apple.com/app-store/review/guidelines/#vpn-apps">App Store 审核指南 5.4</a>要求提供 VPN 服务的应用由组织身份开发者提供，并使用规定的系统接口，按投放地要求提供许可信息。还需核对数据收集、隐私承诺和第三方检测服务。个人买域名与 Apple 组织开发者资格是两件事。</li>
+</ol>
+<p><strong>建议工单内容。</strong> 我们拟在中国内地部署账号与订阅 API，并在多个省份部署 IKEv2 服务器，面向个人用户按订阅分配国内互联网出口，记录节点、连接时间和流量。请确认贵平台是否允许这类业务，是否涉及网络接入或带宽转售限制，所需主体和许可是什么，API、App、仅运行 UDP 500/4500 并使用 TCP 80 做证书验证的节点分别需要哪些备案或接入手续，多云场景应如何办理。</p>
+<h2 id="ch07"><span>07</span>实施顺序与验收依据</h2>
+<ol>
+<li><strong>先定主体。</strong> 检查现有域名、管理权限、备案资源和后端可信状态，咨询业务可行性。可用现有域名时优先复用独立子域名，不触碰现有业务记录。</li>
+<li><strong>做一台隔离试点。</strong> 手动添加一个全新节点的 A 记录，用隔离测试后台验证公网签发、同省分配、Windows 与 Android 真实拨号、断开恢复和自动续期。通过后再计划广东存量节点迁移。</li>
+<li><strong>再准备正式用户 API。</strong> 核对 HTTPS、公开路由白名单、管理隔离、证书告警和备份恢复。用相同 API 地址构建各端。保留原测试环境直到新链路验收通过。</li>
+<li><strong>需要批量接入时再自动化。</strong> 由后台自动生成不冲突的节点名，按实际 DNS 平台调用<a href="https://help.aliyun.com/zh/dns/api-alidns-2015-01-09-dir-parsing-records/">阿里云解析记录接口</a>或<a href="https://cloud.tencent.com/document/api/1427/56180">腾讯云 DNSPod 添加记录接口</a>，保存记录 ID、原值和归属，核实解析后再部署。已有记录指向不同 IP 时中止，回滚仅清理本次创建且未被改动的记录。最好委派独立节点子区，云权限只覆盖必要区域。此项为后续开发建议。</li>
+</ol>
+<p><strong>核对范围。</strong> 本次按源代码检查并运行 7 项本地后台测试，均通过。涉及 Windows 域名筛选、满载和暂停、同机接入、订阅到期、指纹错误、管理密钥切换及失败重试。未登录服务器核查在线证书，未实购或变更 DNS，未验证真实公网签发、自动续期及新域名的端到端拨号。已有 Windows 云测试用的是隔离测试证书。</p>
+<div class="sheet"><table><thead><tr><th>维护者核查入口</th><th>用途</th></tr></thead><tbody><tr><td><code>service/control_plane/provision.py</code>、<code>operator_api.py</code></td><td>唯一 IPv4 校验、SSH 接入、已注册主机冲突及 endpoint</td></tr><tr><td><code>service/control_plane/connections.py</code>、<code>local.py</code></td><td>平台筛选、容量分配、授权与登录有效期</td></tr><tr><td><code>service/gateway/bootstrap.sh</code>、<code>agent.py</code></td><td>证书签发分支、定时器、IKE 身份、证书检查</td></tr><tr><td><code>docs/internal-test.md</code>、<code>docs/release.md</code>、<code>docs/windows-cloud-test.md</code></td><td>环境准备、各端构建、既往测试边界</td></tr></tbody></table></div>
+<footer><a href="#top">返回顶部 ↑</a></footer></article></main></body></html>

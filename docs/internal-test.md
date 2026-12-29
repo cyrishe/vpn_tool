@@ -34,6 +34,8 @@ export VPN_ACCEPT_ACME_TOS=1
 
 ## 接入真实地区服务器
 
+先按[域名与 IKEv2 指南](domains-and-ikev2.md)或[离线网页版](domains-and-ikev2.html)核对 DNS 和证书验证端口。已接入的纯 IP 节点不能用同一 IP 重复注册。建议先用新节点验证签发、续期和拨号，保留原节点作为回退选项。
+
 - 先用可回滚的 Debian 12 或 Ubuntu 24.04 测试机，需 systemd、apt、Python venv、稳定公网 IPv4 和 root 或免密 sudo。主机须允许开启 IPv4 转发，避免与地址池 10.89.0.0/20 冲突。已有 IPsec 业务的机器请勿使用。检查云平台转发限制与出口 IP。
 - 仅向后端放行 TCP 22，向客户端放行 UDP 500、4500。默认用 Certbot 通过公网 TCP 80 签发和续期。纯 IP 节点如果预装了可执行的 `/opt/regional-vpn/lego`（v5），初始化脚本会改用 TLS-ALPN，需确保公网 TCP 443 可达且空闲。已有 HTTPS 服务占用 443 时请保留默认方式。每台机器建议独立域名，A 记录只指向该机，避免代理及无效 AAAA 记录。[Windows 证书匹配](https://docs.strongswan.org/docs/latest/interop/windowsCertRequirements.html)需要特别注意，当前实现仅为 Windows 分配域名节点。未填域名时尝试签发[短期 IP 证书](https://letsencrypt.org/2026/03/11/shorter-certs-certbot)，客户端兼容性仍需测试。
 - 后端兼任地区服务器时，勾选「这台服务器也是当前后端」，填写实际公网 IPv4，后端通过 127.0.0.1 的 SSH 22 端口连接本机。若 80 端口已占用，在接入前创建 /var/www/regional-acme 并让对应虚拟主机的 /.well-known/acme-challenge/ 从该目录下的同名路径提供文件。保持该配置以供续签。同机模式需直接运行在 Linux 主机上，并允许本机访问 SSH，后端 HTTPS 使用 443 端口。

@@ -25,6 +25,7 @@ if [[ -n "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" ]]; then
   cp output/RegionalVPN-Android.apk "$kit/clients/"
 fi
 cp docs/internal-test.md "$kit/README.md"
+cp docs/domains-and-ikev2.{md,html} "$kit/"
 cp docs/{windows-cloud-test,browser,android-compatibility}.md "$kit/"
 # Keep relative documentation links valid in the flat, offline test kit.
 for guide in release clients; do
