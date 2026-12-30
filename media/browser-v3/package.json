@@ -1,0 +1,11 @@
+{
+  "name": "jingwei-browser-demo-v3",
+  "private": true,
+  "scripts": {
+    "capture": "node capture.cjs",
+    "preview": "node render.cjs --preview",
+    "render": "python3 build.py",
+    "verify": "python3 build.py --verify"
+  },
+  "dependencies": { "playwright": "1.60.0" }
+}
