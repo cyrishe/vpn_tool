@@ -10,6 +10,8 @@
 
 [浏览器助手](docs/browser.md)可独立记录和对比浏览器公网 IPv4 与归属地。另配可信的 HTTPS 正向代理，才能在浏览器内切换出口。运行 `./scripts/build-browser.sh` 生成 Chromium 和 Firefox 两个内测包。
 
+[小红书连续录屏演示](media/xiaohongshu-continuous/README.md)包含成片、脱敏录屏素材、剪辑脚本和复现步骤。
+
 [第三版竖屏视频](media/browser-v3/jingwei-v3.mp4) · [录屏素材、剪辑脚本与复现步骤](media/browser-v3/README.md)。浏览器实测上海 → 北京 → 上海，地区列表为界面预览。
 
 在 Mac 上保留现有 VPN 做演示，可按 [macOS 双窗口出口复测](docs/browser.md#macos-双窗口出口复测)生成脱敏截图。已验证两个检测站显示上海 → 北京 → 上海，切换期间对照窗口仍为上海。
