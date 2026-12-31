@@ -15,6 +15,7 @@ class Settings:
     public_origin: str = ""
     acme_email: str = ""
     trusted_proxy: str = ""
+    admin_only: bool = False
 
     @classmethod
     def from_env(cls) -> Settings:

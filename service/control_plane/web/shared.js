@@ -14,8 +14,9 @@ async function request(path, data) {
   const headers = {"Content-Type":"application/json"};
   if (token) headers.Authorization = "Bearer " + token;
   if (localKey) headers["X-Desktop-Session"] = localKey;
-  const response = await fetch("/v2/" + path, {
-    method: data ? "POST" : "GET", headers, credentials:"omit", redirect:"error",
+  const response = await fetch("./v2/" + path, {
+    method: data ? "POST" : "GET", headers,
+    credentials: path.startsWith("admin/") && !token ? "same-origin" : "omit", redirect:"error",
     body:data ? JSON.stringify(data) : undefined, signal:timeoutSignal(path === "admin/nodes"?540000:60000)
   });
   const body = await response.json();

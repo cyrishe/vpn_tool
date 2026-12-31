@@ -32,6 +32,12 @@ async function refresh() {
 }
 $("refresh").onclick=()=>refresh().catch(e=>notice(message(e),"warn"));
 $("lock").onclick=()=>location.reload();
+// The dedicated admin site serves this page at the proxy prefix with HTTP Basic login.
+if (location.pathname.endsWith("/")) {
+  $("gate").hidden=true;
+  $("desk").hidden=false;
+  refresh().catch(e=>notice(message(e),"warn"));
+}
 $("unlock").onsubmit=async e=>{
   e.preventDefault();
   token=$("token").value.trim();

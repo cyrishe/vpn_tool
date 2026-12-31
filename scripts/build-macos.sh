@@ -9,7 +9,8 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/RegionalVPN-Native.app"
 dest="$app/Contents/MacOS"
 mkdir -p "$dest" "$app/Contents/Resources" "$stage/AppIcon.iconset"
-swift scripts/mac-icon.swift "$stage/AppIcon.iconset"
+swiftc scripts/mac-icon.swift -o "$stage/mac-icon"
+"$stage/mac-icon" "$stage/AppIcon.iconset"
 iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
 cp macos/RegionalVPNClient/.build/release/RegionalVPNClient "$dest/"
 cat > "$app/Contents/Info.plist" <<'PLIST'

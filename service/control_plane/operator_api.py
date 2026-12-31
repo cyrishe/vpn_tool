@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import secrets
 import threading
 from ipaddress import ip_address
@@ -9,7 +10,7 @@ from pathlib import Path
 from time import monotonic
 
 from fastapi import APIRouter, FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -31,6 +32,10 @@ from .models import AccessToken, GatewayNode, ManagedHost, User, new_id
 from .schemas import LoginRequest
 from .security import hash_access_token
 from .time_utils import utcnow
+
+WEB = Path(__file__).parent / "web"
+ADMIN_FILES = {"/admin.js", "/shared.js", "/probe.js", "/ui.css", "/mark.svg",
+               "/orbit.svg", "/check.html", "/check.js"}
 
 
 class Pause(BaseModel):
@@ -95,6 +100,15 @@ def mount_operator(app: FastAPI, token: str, key_dir: Path):
     coordinator = Coordinator(app.state.database.session_factory, key_dir)
     app.state.coordinator = coordinator
     settings = app.state.settings
+    if settings.admin_only:
+        if not settings.public_origin.startswith("https://"):
+            raise ValueError("An HTTPS origin is required for the admin site")
+        basic = b"Basic " + base64.b64encode(f"root:{token}".encode())
+
+        @app.get("/")
+        def admin_home():
+            return FileResponse(WEB / "admin.html")
+
     provisioning = threading.Lock()
     login_lock = threading.Lock()
     attempts = {}
@@ -110,14 +124,27 @@ def mount_operator(app: FastAPI, token: str, key_dir: Path):
             and request.url.hostname in {"127.0.0.1", "localhost"}
             and "@" not in host
         )
-        if (
+        if settings.admin_only:
+            # Dedicated HTTPS admin deployment. Never accept the local Host shortcut.
+            if ("https://" + host != settings.public_origin
+                    or (origin is not None and origin != settings.public_origin)
+                    or (request.method == "POST" and origin != settings.public_origin)):
+                return JSONResponse({"error": {"message": "访问来源无效。"}}, 403)
+            if not secrets.compare_digest(request.headers.get("authorization", "").encode(), basic):
+                return JSONResponse(
+                    {"error": {"message": "请登录管理后台。"}}, 401,
+                    headers={"WWW-Authenticate": 'Basic realm="Regional VPN"', "Cache-Control": "no-store"},
+                )
+            if path != "/" and path not in ADMIN_FILES and not path.startswith("/v2/admin/"):
+                return JSONResponse({"error": {"message": "找不到相应页面。"}}, 404)
+        elif (
             not local
             and (not settings.public_origin or "https://" + host != settings.public_origin)
             or origin
             and origin != ("http://" + host if local else settings.public_origin)
         ):
             return JSONResponse({"error": {"message": "请从配置的服务地址访问。"}}, 403)
-        if path.startswith("/v2/admin") or path in {"/admin.html", "/admin.js"}:
+        elif path.startswith("/v2/admin") or path in {"/admin.html", "/admin.js"}:
             if not local:
                 return JSONResponse({"error": {"message": "管理接口仅限后端本机访问。"}}, 403)
             if path.startswith("/v2/") and not secrets.compare_digest(
@@ -296,4 +323,4 @@ def mount_operator(app: FastAPI, token: str, key_dir: Path):
         return {"ok": True}
 
     app.include_router(router)
-    app.mount("/", StaticFiles(directory=Path(__file__).parent / "web", html=True))
+    app.mount("/", StaticFiles(directory=WEB, html=True))

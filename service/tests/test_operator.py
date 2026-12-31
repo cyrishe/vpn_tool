@@ -69,6 +69,32 @@ def nodes(local):
     return local.get(ROOT + "/status", headers=AUTH).json()["nodes"]
 
 
+def test_admin_only_site(tmp_path):
+    origin = "https://vpn.example.org"
+    settings = Settings(
+        database_url=f"sqlite:///{tmp_path / 'admin.db'}",
+        seed_demo_data=False,
+        public_origin=origin,
+        admin_only=True,
+    )
+    app = create_app(settings, operator=(TOKEN, tmp_path / "keys"))
+    with TestClient(app, base_url=origin) as client:
+        for path in ["/", "/admin.js", ROOT + "/status"]:
+            assert client.get(path).status_code == 401
+            assert client.get(path, headers=AUTH).status_code == 401
+            assert client.get(path, auth=("root", "bad")).status_code == 401
+        client.auth = ("root", TOKEN)
+        assert "admin.js" in client.get("/").text
+        assert client.get(ROOT + "/status").json()["users"] == []
+        assert client.get("/v2/me").status_code == 404
+        assert client.get("/.env").status_code == 404
+        assert client.get("/", headers={"Host": "127.0.0.1"}).status_code == 403
+        path = ROOT + "/memberships"
+        assert client.post(path, json={}).status_code == 403
+        assert client.post(path, headers={"Origin": "https://other.org"}, json={}).status_code == 403
+        assert client.post(path, headers={"Origin": origin}, json={}).status_code == 422
+
+
 def test_local_boundary_and_redaction(local, tmp_path, caplog):
     assert local.get("/").status_code == 200
     assert local.get("/").headers["cache-control"] == "no-store"
